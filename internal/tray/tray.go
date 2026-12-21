@@ -5,6 +5,7 @@ package tray
 
 import (
 	"bytes"
+	_ "embed"
 	"image"
 	"image/color"
 	"image/png"
@@ -234,9 +235,43 @@ func Icon(accent color.RGBA) []byte {
 			}
 		}
 	}
+	dark := func(v uint8) uint8 { return uint8(int(v) * 3 / 4) }
+	drawS(img, color.RGBA{dark(accent.R), dark(accent.G), dark(accent.B), 255})
 	var buf bytes.Buffer
 	_ = png.Encode(&buf, img)
 	return buf.Bytes()
+}
+
+//go:embed smask.png
+var sMaskPNG []byte
+
+// drawS paints the bold S (a 256 px alpha mask of the app icon's S, averaged
+// down 4x4) onto the board, in a darker shade of the accent.
+func drawS(img *image.RGBA, col color.RGBA) {
+	mask, err := png.Decode(bytes.NewReader(sMaskPNG))
+	if err != nil {
+		return
+	}
+	const ss = 4
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			sum := 0
+			for sy := 0; sy < ss; sy++ {
+				for sx := 0; sx < ss; sx++ {
+					_, _, _, a := mask.At(x*ss+sx, y*ss+sy).RGBA()
+					sum += int(a >> 8)
+				}
+			}
+			cov := sum / (ss * ss)
+			if cov == 0 {
+				continue
+			}
+			base := img.RGBAAt(x, y)
+			mix := func(from, to uint8) uint8 { return uint8((int(from)*(255-cov) + int(to)*cov) / 255) }
+			img.SetRGBA(x, y, color.RGBA{mix(base.R, col.R), mix(base.G, col.G), mix(base.B, col.B), base.A})
+		}
+	}
 }
 
 // ParseHex turns "#7c9cff" into a colour (falls back to Stashd blue).
