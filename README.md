@@ -2,7 +2,7 @@
 
 A fast, native clipboard manager for Linux, with a popup right at your cursor. **Formerly clipse-gui.**
 
-![Stashd: popup at the cursor with search highlighting, then the window: bulk select, pinned filter, image preview, theme and accent, settings](design/demo.gif)
+![Stashd: popup at the cursor with search highlighting, then the window: bulk select, pinned filter, image preview, theme and accent, settings](docs/demo.gif)
 
 - **Opens at the cursor in milliseconds.** Press a number key to paste, type to filter, Esc or click outside to close.
 - **Private by default.** Password-manager copies are never saved, you can ignore whole apps, and one switch pauses history.

@@ -1,4 +1,4 @@
-// Command seed fills a Stashd database with the design-draft clips, for
+// Command seed fills a Stashd database with demo clips, for
 // screenshots and UI work: STASHD_DB=/tmp/demo.db go run ./tools/seed
 package main
 
