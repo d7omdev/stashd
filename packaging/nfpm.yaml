@@ -64,3 +64,5 @@ contents:
     dst: /usr/share/licenses/stashd/LICENSE
   - src: third_party/clipse-LICENSE
     dst: /usr/share/licenses/stashd/clipse-LICENSE
+  - src: third_party/hugeicons-LICENSE
+    dst: /usr/share/licenses/stashd/hugeicons-LICENSE
