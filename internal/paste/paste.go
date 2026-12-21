@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"strings"
 	"time"
-	"unicode"
 )
 
 type Commands struct {
@@ -19,17 +18,6 @@ type Commands struct {
 	PasteSimulationCmdWayland string `json:"paste_simulation_cmd_wayland"`
 	PasteSimulationCmdX11     string `json:"paste_simulation_cmd_x11"`
 	PasteSimulationDelayMs    int    `json:"paste_simulation_delay_ms"`
-}
-
-// Defaults are clipse-gui's defaults.
-func Defaults() Commands {
-	return Commands{
-		CopyToolCmd:               "wl-copy",
-		X11CopyToolCmd:            "xclip -i -selection clipboard",
-		PasteSimulationCmdWayland: "wtype -M ctrl -P v -p v -m ctrl",
-		PasteSimulationCmdX11:     "xdotool key --clearmodifiers ctrl+v",
-		PasteSimulationDelayMs:    150,
-	}
 }
 
 func wayland() bool { return os.Getenv("WAYLAND_DISPLAY") != "" }
@@ -81,28 +69,3 @@ func (c Commands) SimulatePaste() error {
 	}
 	return exec.Command(args[0], args[1:]...).Run()
 }
-
-// Transform applies a named change before pasting: plain, trim, upper, lower, title.
-func Transform(op, s string) string {
-	switch op {
-	case "trim":
-		return strings.TrimSpace(s)
-	case "upper":
-		return strings.ToUpper(s)
-	case "lower":
-		return strings.ToLower(s)
-	case "title":
-		prev := ' '
-		return strings.Map(func(r rune) rune {
-			defer func() { prev = r }()
-			if unicode.IsSpace(prev) || prev == '-' || prev == '_' {
-				return unicode.ToTitle(r)
-			}
-			return unicode.ToLower(r)
-		}, s)
-	}
-	return s
-}
-
-// Combine joins several clips (oldest selection first) with sep.
-func Combine(values []string, sep string) string { return strings.Join(values, sep) }

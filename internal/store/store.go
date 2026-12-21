@@ -63,6 +63,19 @@ CREATE INDEX IF NOT EXISTS clips_created ON clips(created_ns DESC);
 CREATE INDEX IF NOT EXISTS clips_value ON clips(value) WHERE file_path = 'null';
 `
 
+// DefaultPath is $STASHD_DB, else $XDG_DATA_HOME/stashd/stashd.db.
+func DefaultPath() string {
+	if p := os.Getenv("STASHD_DB"); p != "" {
+		return p
+	}
+	dir := os.Getenv("XDG_DATA_HOME")
+	if dir == "" {
+		home, _ := os.UserHomeDir()
+		dir = filepath.Join(home, ".local", "share")
+	}
+	return filepath.Join(dir, "stashd", "stashd.db")
+}
+
 // Open opens (and creates) the database at path.
 func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -90,11 +103,11 @@ func (s *Store) source() string {
 
 // Add implements config.HistoryBackend.
 func (s *Store) Add(item config.ClipboardItem) error {
-	if item.Value == "" && item.FilePath == "null" {
-		return nil
-	}
 	if item.FilePath == "" {
 		item.FilePath = "null"
+	}
+	if item.Value == "" && item.FilePath == "null" {
+		return nil
 	}
 	now := s.now()
 	if item.Recorded == "" {
@@ -274,6 +287,7 @@ func (s *Store) History() []config.ClipboardItem {
 // Delete implements config.HistoryBackend.
 func (s *Store) Delete(timeStamps []string) error {
 	var files []string
+	defer func() { removeFiles(files) }() // also after a mid-loop error, so deleted rows don't leave image files behind
 	for _, ts := range timeStamps {
 		var fp string
 		err := s.db.QueryRow(`DELETE FROM clips WHERE recorded = ? RETURNING file_path`, ts).Scan(&fp)
@@ -287,7 +301,6 @@ func (s *Store) Delete(timeStamps []string) error {
 			files = append(files, fp)
 		}
 	}
-	removeFiles(files)
 	return nil
 }
 

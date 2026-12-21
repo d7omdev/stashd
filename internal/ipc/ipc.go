@@ -6,10 +6,12 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -34,6 +36,11 @@ func SocketPath() string {
 		return filepath.Join(d, "stashd.sock")
 	}
 	return filepath.Join(os.TempDir(), "stashd-"+strconv.Itoa(os.Getuid())+".sock")
+}
+
+// UISocketPath is where `stashd popup` / `stashd show` reach the resident stashd-ui.
+func UISocketPath() string {
+	return strings.TrimSuffix(SocketPath(), ".sock") + "-ui.sock"
 }
 
 // Handler answers one request; it returns the reply to send (nil for none).
@@ -135,10 +142,21 @@ func (s *Server) subscribe(c net.Conn, enc *json.Encoder) {
 	if enc.Encode(Event{Event: "subscribed"}) != nil {
 		return
 	}
-	for range ch {
-		_ = c.SetWriteDeadline(time.Now().Add(2 * time.Second))
-		if enc.Encode(Event{Event: "changed"}) != nil {
+	// Clients never send after subscribing, so a read returning means they hung up.
+	gone := make(chan struct{})
+	go func() {
+		_, _ = io.Copy(io.Discard, c)
+		close(gone)
+	}()
+	for {
+		select {
+		case <-gone:
 			return
+		case <-ch:
+			_ = c.SetWriteDeadline(time.Now().Add(2 * time.Second))
+			if enc.Encode(Event{Event: "changed"}) != nil {
+				return
+			}
 		}
 	}
 }

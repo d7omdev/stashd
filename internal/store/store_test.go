@@ -219,3 +219,42 @@ func TestImportKeepsTimestampsAndIsIdempotent(t *testing.T) {
 		t.Fatalf("%+v", c[0])
 	}
 }
+
+func TestAddSkipsEmptyItems(t *testing.T) {
+	s := open(t)
+	if err := s.Add(config.ClipboardItem{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.List(0); len(got) != 0 {
+		t.Fatalf("blank clip stored: %+v", got)
+	}
+}
+
+func TestDeleteManyRemovesAllGivenClips(t *testing.T) {
+	s := open(t)
+	for _, v := range []string{"a", "b", "c"} {
+		if err := s.Add(config.ClipboardItem{Value: v}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, _ := s.List(0)
+	if err := s.Delete([]string{all[0].Recorded, all[2].Recorded}); err != nil {
+		t.Fatal(err)
+	}
+	left, _ := s.List(0)
+	if len(left) != 1 || left[0].Value != all[1].Value {
+		t.Fatalf("left %+v", left)
+	}
+}
+
+func TestDefaultPath(t *testing.T) {
+	t.Setenv("STASHD_DB", "")
+	t.Setenv("XDG_DATA_HOME", "/data")
+	if got := DefaultPath(); got != "/data/stashd/stashd.db" {
+		t.Errorf("xdg: %s", got)
+	}
+	t.Setenv("STASHD_DB", "/x/y.db")
+	if got := DefaultPath(); got != "/x/y.db" {
+		t.Errorf("override: %s", got)
+	}
+}

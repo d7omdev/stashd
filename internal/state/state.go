@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+
+	"github.com/d7omdev/stashd/internal/atomicfile"
 )
 
 type State struct {
@@ -34,13 +36,6 @@ func Load() (State, error) {
 func SetPaused(p bool) error {
 	s, _ := Load()
 	s.Paused = p
-	if err := os.MkdirAll(filepath.Dir(path()), 0o700); err != nil {
-		return err
-	}
 	raw, _ := json.MarshalIndent(s, "", "  ")
-	tmp := path() + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path())
+	return atomicfile.Write(path(), raw, 0o700)
 }

@@ -64,3 +64,10 @@ func TestSecondDaemonRefused(t *testing.T) {
 		t.Fatal("second listener should fail")
 	}
 }
+
+func TestUISocketPath(t *testing.T) {
+	t.Setenv("STASHD_SOCKET", "/run/stashd.sock")
+	if got := UISocketPath(); got != "/run/stashd-ui.sock" {
+		t.Errorf("got %s", got)
+	}
+}
