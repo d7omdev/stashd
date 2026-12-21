@@ -9,6 +9,15 @@
   <sub>Formerly <b>clipse-gui</b>.</sub>
 </p>
 
+<p align="center">
+  <a href="https://github.com/d7omdev/stashd/actions/workflows/ci.yml"><img src="https://github.com/d7omdev/stashd/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/d7omdev/stashd/releases"><img src="https://img.shields.io/github/v/release/d7omdev/stashd?include_prereleases&label=release" alt="Latest release"></a>
+  <a href="https://aur.archlinux.org/packages/stashd"><img src="https://img.shields.io/aur/version/stashd?label=AUR" alt="AUR version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/d7omdev/stashd" alt="MIT licence"></a>
+  <img src="https://img.shields.io/github/go-mod/go-version/d7omdev/stashd" alt="Go version">
+  <img src="https://img.shields.io/badge/platform-Linux-informational" alt="Linux">
+</p>
+
 ![Stashd: the popup at the cursor with search highlighting, then the window with bulk select, the pinned filter, image preview, theme and accent, and settings](docs/demo.gif)
 
 ## Features
