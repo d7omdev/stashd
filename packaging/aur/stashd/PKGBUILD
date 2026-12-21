@@ -12,7 +12,7 @@ optdepends=('wtype: paste into the app on Wayland'
             'xclip: copy on X11'
             'ttf-jetbrains-mono: monospace font for code and paths'
             'noto-fonts: Arabic font')
-makedepends=('go' 'git')
+makedepends=('go' 'git' 'just')
 provides=('clipse-gui')
 conflicts=('clipse-gui')
 replaces=('clipse-gui')
@@ -29,7 +29,7 @@ build() {
   cd "$pkgname-$pkgver"
   export GOPATH="$srcdir/gopath"
   export CGO_CPPFLAGS="$CPPFLAGS" CGO_CFLAGS="$CFLAGS" CGO_CXXFLAGS="$CXXFLAGS" CGO_LDFLAGS="$LDFLAGS"
-  make VERSION="$pkgver"
+  just build "$pkgver"
 }
 
 check() {
@@ -40,5 +40,5 @@ check() {
 
 package() {
   cd "$pkgname-$pkgver"
-  make install DESTDIR="$pkgdir" PREFIX=/usr
+  just install "$pkgdir" /usr
 }

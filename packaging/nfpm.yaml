@@ -1,4 +1,4 @@
-# nfpm config for .deb and .rpm: VERSION=0.1.0 nfpm package -p deb -f packaging/nfpm.yaml
+# nfpm config for .deb and .rpm: just package 0.1.0
 name: stashd
 arch: ${GOARCH}
 platform: linux

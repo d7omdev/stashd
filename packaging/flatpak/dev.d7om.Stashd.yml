@@ -48,8 +48,13 @@ modules:
       env:
         GOFLAGS: -mod=vendor
     build-commands:
-      - make PREFIX=/app
-      - make install PREFIX=/app
+      - go build -ldflags "-s -w" -o build/stashd ./cmd/stashd
+      - go build -ldflags "-s -w" -o build/stashd-ui ./cmd/stashd-ui
+      - install -Dm755 build/stashd /app/bin/stashd
+      - install -Dm755 build/stashd-ui /app/bin/stashd-ui
+      - install -Dm644 packaging/stashd.desktop /app/share/applications/dev.d7om.Stashd.desktop
+      - install -Dm644 packaging/stashd.svg /app/share/icons/hicolor/scalable/apps/dev.d7om.Stashd.svg
+      - install -Dm644 packaging/dev.d7om.Stashd.metainfo.xml /app/share/metainfo/dev.d7om.Stashd.metainfo.xml
     sources:
       - type: dir
         path: ../..

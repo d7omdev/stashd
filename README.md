@@ -27,11 +27,11 @@ This copies your clipse history, pins and images, and your clipse-gui settings (
 - **Debian/Ubuntu and Fedora:** `.deb` and `.rpm` from the releases page.
 - **Flatpak:** `dev.d7om.Stashd`.
 
-From source (needs Go 1.26 and Qt 6 with QtQuick and layer-shell-qt; the first build compiles the Qt bindings and takes a while):
+From source (needs Go 1.26, [just](https://github.com/casey/just) and Qt 6 with QtQuick and layer-shell-qt; the first build compiles the Qt bindings and takes a while):
 
 ```sh
-make
-sudo make install            # or: make install PREFIX=~/.local
+just build
+sudo just install            # or: just install "" ~/.local
 systemctl --user enable --now stashd
 ```
 
