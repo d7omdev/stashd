@@ -220,10 +220,16 @@ func (a *app) command(raw string) {
 				fmt.Fprintln(os.Stderr, "stashd-ui: copy:", err)
 				return
 			}
-			a.quit()
-			// Paste after the window is gone so focus is back on the previous app.
-			go func() { _ = a.cmds.SimulatePaste() }()
-			time.Sleep(time.Duration(a.cmds.PasteSimulationDelayMs+150) * time.Millisecond)
+			// Hide first so focus returns to the previous app, then type Ctrl+V off the
+			// Qt thread and quit once it has been delivered.
+			for _, w := range qt.QGuiApplication_TopLevelWindows() {
+				w.Hide()
+			}
+			go func() {
+				_ = a.cmds.SimulatePaste()
+				time.Sleep(100 * time.Millisecond)
+				mainthread.Wait(a.quit)
+			}()
 		}
 	case "close", "shotDone":
 		a.quit()
