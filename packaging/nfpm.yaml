@@ -1,0 +1,66 @@
+# nfpm config for .deb and .rpm: VERSION=0.1.0 nfpm package -p deb -f packaging/nfpm.yaml
+name: stashd
+arch: ${GOARCH}
+platform: linux
+version: ${VERSION}
+section: utils
+priority: optional
+maintainer: D7OM <hello@d7om.dev>
+description: |
+  Fast native clipboard manager with a popup at the cursor.
+  Formerly clipse-gui. Built on clipse's clipboard watchers.
+vendor: D7OM
+homepage: https://github.com/d7omdev/stashd
+license: MIT
+replaces:
+  - clipse-gui
+provides:
+  - clipse-gui
+conflicts:
+  - clipse-gui
+overrides:
+  deb:
+    depends:
+      - libqt6quick6
+      - libqt6qml6
+      - qml6-module-qtquick
+      - qml6-module-qtquick-window
+      - qml6-module-qtquick-effects
+      - qml6-module-org-kde-layershell | layer-shell-qt
+      - qt6-wayland
+      - wl-clipboard
+    recommends:
+      - wtype
+      - xdotool
+      - xclip
+      - fonts-jetbrains-mono
+      - fonts-noto-core
+  rpm:
+    depends:
+      - qt6-qtdeclarative
+      - qt6-qtwayland
+      - layer-shell-qt
+      - wl-clipboard
+    recommends:
+      - wtype
+      - xdotool
+      - xclip
+      - jetbrains-mono-fonts
+      - google-noto-sans-arabic-fonts
+contents:
+  - src: build/stashd
+    dst: /usr/bin/stashd
+  - src: build/stashd-ui
+    dst: /usr/bin/stashd-ui
+  - src: packaging/stashd.service
+    dst: /usr/lib/systemd/user/stashd.service
+  - src: packaging/stashd.desktop
+    dst: /usr/share/applications/dev.d7om.Stashd.desktop
+  - src: packaging/stashd.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/stashd.svg
+  - src: packaging/dev.d7om.Stashd.metainfo.xml
+    dst: /usr/share/metainfo/dev.d7om.Stashd.metainfo.xml
+  - src: LICENSE
+    dst: /usr/share/licenses/stashd/LICENSE
+  - src: third_party/clipse-LICENSE
+    dst: /usr/share/licenses/stashd/clipse-LICENSE

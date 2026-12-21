@@ -45,6 +45,7 @@ Usage:
   stashd import-clipse [--from PATH]
   stashd popup [--time]    show the popup at the cursor (bind this to a key)
   stashd show | toggle | hide   main window
+  stashd settings          open the window on Settings
   stashd quit-ui           stop the resident window process
   stashd set KEY VALUE     change a setting, e.g. stashd set accent_color '"#4ade80"' 
   stashd version

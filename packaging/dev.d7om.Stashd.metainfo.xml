@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.d7om.Stashd</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Stashd</name>
+  <summary>Fast clipboard history with a popup at the cursor</summary>
+  <developer id="dev.d7om">
+    <name>D7OM</name>
+  </developer>
+  <description>
+    <p>Stashd keeps what you copy, text and images, and brings it back with a popup right at your cursor. Formerly clipse-gui.</p>
+    <ul>
+      <li>Opens at the cursor in milliseconds; number keys paste</li>
+      <li>Skips password-manager copies and apps you choose</li>
+      <li>Pins, search, and type filters for links, code, colours and paths</li>
+      <li>Imports your clipse history and clipse-gui settings</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">dev.d7om.Stashd.desktop</launchable>
+  <url type="homepage">https://github.com/d7omdev/stashd</url>
+  <url type="bugtracker">https://github.com/d7omdev/stashd/issues</url>
+  <provides>
+    <binary>stashd</binary>
+    <binary>stashd-ui</binary>
+  </provides>
+  <replaces>
+    <id>clipse-gui</id>
+  </replaces>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2027-01-01">
+      <description><p>First release.</p></description>
+    </release>
+  </releases>
+</component>

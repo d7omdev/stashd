@@ -1,35 +1,69 @@
 # Stashd
 
-A fast, native clipboard manager for Linux. Formerly **clipse-gui**.
+A fast, native clipboard manager for Linux, with a popup right at your cursor. **Formerly clipse-gui.**
 
-> Status: early development. Milestone 1 (the background service) is done; the Qt Quick window and the at-cursor popup come next.
+![Stashd](design/stashd.png)
 
-## What works now
+- **Opens at the cursor in milliseconds.** Press a number key to paste, type to filter, Esc or click outside to close.
+- **Private by default.** Password-manager copies are never saved, you can ignore whole apps, and one switch pauses history.
+- **Everything you copy**: text, links, code, colours, paths and images, with pins that are kept forever.
+- **Looks native**: graphite surfaces with depth, dark, light or system theme, and one accent colour you choose.
+- **Arabic and other right-to-left text** reads right-to-left in a proper font. Code and paths use a monospace font.
+- **Tray icon** with your latest clips for quick paste.
 
-- `stashd daemon`: a systemd user service that records your clipboard history (text and images) on Wayland and X11.
-- SQLite storage with images kept as files. Duplicates move to the top, pins are kept forever, and history limits (count or age) only drop unpinned clips.
-- Privacy filter: password-manager copies (`x-kde-passwordManagerHint`, or wl-clipboard's `sensitive` state) are never stored. Apps on the ignore list are skipped, and `stashd pause` stops recording.
-- Each clip records its type (text, link, code, image, path, colour) and the app it came from.
-- `stashd import-clipse` copies your clipse history, pins and images in one go. Safe to run twice.
-- A local socket (`$XDG_RUNTIME_DIR/stashd.sock`) pushes a change event to the UI the moment something is copied. No file polling.
+Stashd is a Go background service with a Qt 6 Quick (QML) interface. It no longer needs the clipse CLI or Python.
 
-## Usage
+## Coming from clipse-gui
 
 ```sh
-go build -tags wayland -o stashd ./cmd/stashd   # Wayland (drop the tag for X11)
-install -Dm755 stashd ~/.local/bin/stashd
-install -Dm644 packaging/stashd.service ~/.config/systemd/user/stashd.service
-systemctl --user enable --now stashd
-stashd import-clipse   # optional, once
-stashd list
+stashd import-clipse
 ```
 
-Settings live in `~/.config/stashd/config.json` (same keys as clipse: `maxHistory`, `deleteAfter`, `allowDuplicates`, `excludedApps`, ...). History is in `~/.local/share/stashd/stashd.db`.
+This copies your clipse history, pins and images, and your clipse-gui settings (theme, selection colour, paste commands and behaviour switches). It's safe to run twice and never overwrites Stashd settings you already have.
+
+## Install
+
+- **Arch (AUR):** `stashd`. The `clipse-gui` package now installs Stashd.
+- **Debian/Ubuntu and Fedora:** `.deb` and `.rpm` from the releases page.
+- **Flatpak:** `dev.d7om.Stashd`.
+
+From source (needs Go 1.26 and Qt 6 with QtQuick and layer-shell-qt; the first build compiles the Qt bindings and takes a while):
+
+```sh
+make
+sudo make install            # or: make install PREFIX=~/.local
+systemctl --user enable --now stashd
+```
+
+## Use it
+
+Bind the popup in your compositor. On Hyprland:
+
+```
+bind = SUPER, V, exec, stashd popup
+bind = SUPER SHIFT, V, exec, stashd toggle
+```
+
+Where the popup opens:
+
+- **Hyprland, X11:** exactly at the cursor.
+- **Sway, Niri:** next to the focused window.
+- **GNOME:** centred.
+
+KDE currently falls back to centring; exact cursor placement there is planned.
+
+Keys in the window and popup: `1`–`9` paste, `Enter` pastes the selection, `Shift+Enter` pastes as plain text, `Ctrl+P` pins, `Del` deletes.
+
+Other commands: `stashd list`, `stashd pause`, `stashd resume`, `stashd settings`, `stashd set KEY VALUE`.
+
+Settings live in `~/.config/stashd/settings.json`. History limits and ignored apps use clipse's own `~/.config/stashd/config.json` keys (`maxHistory`, `deleteAfter`, `excludedApps`, `allowDuplicates`). History is in `~/.local/share/stashd/stashd.db`, with images stored as files beside it.
 
 ## Credits
 
-Stashd's clipboard capture, config and history rules come from [clipse](https://github.com/savedra1/clipse) by savedra1 (MIT). The code is vendored under `internal/clipse/` (upstream commit `284d50f47ce7`), with its TUI removed and history storage moved behind an interface so Stashd can use SQLite. See `third_party/clipse-LICENSE`.
+Stashd's clipboard watching, config and history rules come from [clipse](https://github.com/savedra1/clipse) by **savedra1**, under the MIT licence. The code is vendored under `internal/clipse/` (upstream commit recorded in `third_party/clipse-COMMIT`). Its TUI is removed and history storage sits behind an interface so Stashd can use SQLite. clipse's licence is kept in `third_party/clipse-LICENSE`.
 
-## License
+The interface is built with [miqt](https://github.com/mappu/miqt) and the tray with [fyne.io/systray](https://github.com/fyne-io/systray).
+
+## Licence
 
 MIT

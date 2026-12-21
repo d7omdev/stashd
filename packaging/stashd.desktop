@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Stashd
+GenericName=Clipboard Manager
+Comment=Fast clipboard history with a popup at the cursor
+Exec=stashd show
+Icon=stashd
+Terminal=false
+Categories=Utility;
+Keywords=clipboard;history;paste;clipse;
+StartupWMClass=stashd
+Actions=Popup;Settings;
+
+[Desktop Action Popup]
+Name=Open at the cursor
+Exec=stashd popup
+
+[Desktop Action Settings]
+Name=Settings
+Exec=stashd settings
