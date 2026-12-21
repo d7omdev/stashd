@@ -3,6 +3,8 @@ module github.com/d7omdev/stashd
 go 1.26.8
 
 require (
+	fyne.io/systray v1.12.2
+	github.com/mappu/miqt v0.15.0
 	github.com/mitchellh/go-ps v1.0.0
 	golang.org/x/sys v0.49.0
 	gopkg.in/bendahl/uinput.v1 v1.2.0
@@ -11,8 +13,8 @@ require (
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
+	github.com/godbus/dbus/v5 v5.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/mappu/miqt v0.15.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect

@@ -157,7 +157,7 @@ Item {
 
             Text {
                 width: parent.width; horizontalAlignment: Text.AlignHCenter
-                text: "Stashd " + cfg.version + ", built on clipse by savedra1"
+                text: "Stashd " + cfg.version
                 color: t.mut; font { family: t.sans; pixelSize: 10 }
             }
         }

@@ -2,11 +2,13 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -20,11 +22,13 @@ import (
 	"github.com/d7omdev/stashd/internal/clipse/utils"
 	"github.com/d7omdev/stashd/internal/importer"
 	"github.com/d7omdev/stashd/internal/ipc"
+	"github.com/d7omdev/stashd/internal/paste"
 	"github.com/d7omdev/stashd/internal/privacy"
 	"github.com/d7omdev/stashd/internal/settings"
 	"github.com/d7omdev/stashd/internal/source"
 	"github.com/d7omdev/stashd/internal/state"
 	"github.com/d7omdev/stashd/internal/store"
+	"github.com/d7omdev/stashd/internal/tray"
 )
 
 var version = "0.1.0-dev"
@@ -84,7 +88,7 @@ func main() {
 		err = state.SetPaused(cmd == "pause")
 	case "set":
 		err = runSet(args)
-	case "popup", "show", "toggle", "hide", "quit-ui":
+	case "popup", "show", "toggle", "hide", "quit-ui", "settings":
 		r := cmd
 		if r == "quit-ui" {
 			r = "quit"
@@ -276,6 +280,12 @@ func runDaemon() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if prefs, _ := settings.Load(); prefs.MinimizeToTray && os.Getenv("STASHD_NO_TRAY") == "" && os.Getenv("DBUS_SESSION_BUS_ADDRESS") != "" {
+		t := startTray(s, stop)
+		defer t.Stop()
+		go watchChanges(ctx, t.Refresh)
+	}
+
 	switch {
 	case os.Getenv("WAYLAND_DISPLAY") != "":
 		if err := startWaylandWatchers(ctx); err != nil {
@@ -383,4 +393,64 @@ func runSet(args []string) error {
 		return err
 	}
 	return settings.Save(s)
+}
+
+// startTray shows the tray icon with the quick-paste menu.
+func startTray(s *store.Store, quit func()) *tray.Tray {
+	prefs, _ := settings.Load()
+	return tray.Start(tray.Actions{
+		Clips: func(n int) ([]store.Clip, error) { return s.List(n) },
+		Count: func() int { p, _ := settings.Load(); return p.TrayItemsCount },
+		PasteClip: func(c store.Clip) {
+			p, _ := settings.Load()
+			cmds := paste.Commands{
+				CopyToolCmd: p.CopyToolCmd, X11CopyToolCmd: p.X11CopyToolCmd,
+				PasteSimulationCmdWayland: p.PasteSimulationCmdWayland, PasteSimulationCmdX11: p.PasteSimulationCmdX11,
+				PasteSimulationDelayMs: p.PasteSimulationDelayMs,
+			}
+			img := ""
+			if c.FilePath != "" && c.FilePath != "null" {
+				img = c.FilePath
+			}
+			if err := cmds.Copy(c.Value, img); err != nil {
+				utils.LogERROR("tray copy: " + err.Error())
+				return
+			}
+			if p.TrayPasteOnSelect {
+				// The menu closes first, so focus is back on the app by the time this types.
+				if err := cmds.SimulatePaste(); err != nil {
+					utils.LogERROR("tray paste: " + err.Error())
+				}
+			}
+		},
+		OpenWindow:   func() { _ = runUI("show", nil) },
+		OpenSettings: func() { _ = runUI("settings", nil) },
+		Paused:       func() bool { st, _ := state.Load(); return st.Paused },
+		SetPaused:    func(p bool) { _ = state.SetPaused(p) },
+		Quit: func() {
+			_ = runUI("quit", nil)
+			quit()
+		},
+	}, tray.ParseHex(prefs.AccentColor))
+}
+
+// watchChanges calls fn whenever the clip list changes (same feed the window uses).
+func watchChanges(ctx context.Context, fn func()) {
+	for ctx.Err() == nil {
+		c, err := net.Dial("unix", ipc.SocketPath())
+		if err != nil {
+			time.Sleep(time.Second)
+			continue
+		}
+		go func() { <-ctx.Done(); c.Close() }()
+		fmt.Fprintln(c, `{"op":"subscribe"}`)
+		sc := bufio.NewScanner(c)
+		for sc.Scan() {
+			var ev ipc.Event
+			if json.Unmarshal(sc.Bytes(), &ev) == nil && ev.Event == "changed" {
+				fn()
+			}
+		}
+		c.Close()
+	}
 }

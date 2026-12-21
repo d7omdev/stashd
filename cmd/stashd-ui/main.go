@@ -556,6 +556,15 @@ func (a *app) handleUI(c net.Conn) {
 		a.waiters = append(a.waiters, wait)
 		a.mu.Unlock()
 		mainthread.Wait(func() { a.showPopup(p) })
+	case "settings":
+		needFrame = true
+		a.mu.Lock()
+		a.waiters = append(a.waiters, wait)
+		a.mu.Unlock()
+		mainthread.Wait(func() {
+			a.showWindow()
+			a.window.QObject.SetProperty("settingsOpen", qt.NewQVariant8(true))
+		})
 	case "show", "toggle":
 		visible := mainthread.Wait2(func() bool { return a.window.IsVisible() })
 		if req == "toggle" && visible {
