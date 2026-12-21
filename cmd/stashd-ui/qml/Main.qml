@@ -8,7 +8,7 @@ import QtQuick.Effects
 //   app      - context map: { theme, accent, demoBackdrop }
 Window {
     id: win
-    width: 452; height: 700
+    width: 468; height: 716
     visible: true
     flags: Qt.FramelessWindowHint | Qt.Window
     color: "transparent"
@@ -27,7 +27,7 @@ Window {
     readonly property string sans: "Inter"
     readonly property string arabic: "Noto Sans Arabic"
     readonly property string mono: "JetBrains Mono"
-    readonly property int pad: 22   // room for the shadow around the card
+    readonly property int pad: 30   // room for the shadow around the card
 
     function kindColor(k) {
         if (k === "url") return dark ? "#7cb7ff" : "#2563eb"
@@ -243,13 +243,21 @@ Window {
                     Image {
                         id: thumb
                         visible: kind === "image"
-                        anchors.fill: parent; source: imageUrl; fillMode: Image.PreserveAspectCrop
-                        sourceSize: Qt.size(68, 68); asynchronous: true; visible: false
+                        anchors.fill: parent; source: kind === "image" ? imageUrl : ""; fillMode: Image.PreserveAspectCrop
+                        sourceSize: Qt.size(68, 68)
+                        layer.enabled: kind === "image"
+                        layer.effect: MultiEffect {
+                            maskEnabled: true; maskSource: thumbMask
+                            maskThresholdMin: 0.5; maskSpreadAtMin: 1.0
+                        }
                     }
-                    Rectangle { id: thumbMask; anchors.fill: parent; radius: 10; visible: false; layer.enabled: true }
-                    MultiEffect {
-                        visible: kind === "image"; anchors.fill: parent; source: thumb
-                        maskEnabled: true; maskSource: thumbMask
+                    Item {
+                        id: thumbMask; anchors.fill: parent; visible: false; layer.enabled: true; layer.smooth: true
+                        Rectangle { anchors.fill: parent; radius: 10; color: "black" }
+                    }
+                    Rectangle {   // hairline ring over the thumbnail
+                        visible: kind === "image"; anchors.fill: parent; radius: 10; color: "transparent"
+                        border.color: Qt.rgba(1, 1, 1, dark ? .1 : .0); border.width: 1
                     }
                 }
                 Column {
@@ -264,15 +272,15 @@ Window {
                         Text {
                             anchors { left: sw.visible ? sw.right : parent.left; leftMargin: sw.visible ? 7 : 0; right: parent.right }
                             text: title
-                            elide: rtl ? Text.ElideLeft : Text.ElideRight
+                            elide: Text.ElideRight
                             horizontalAlignment: rtl ? Text.AlignRight : Text.AlignLeft
                             textFormat: Text.PlainText
                             color: fg
                             font.family: rtl ? arabic : ((kind === "code" || kind === "path" || kind === "color") ? mono : sans)
-                            font.pixelSize: (kind === "code" || kind === "path" || kind === "color") ? 12.5 : 13.5
+                            font.pixelSize: (kind === "code" || kind === "path" || kind === "color") ? 12 : 14
                         }
                     }
-                    Text { width: parent.width; text: meta; color: mut; elide: Text.ElideRight; font { family: sans; pixelSize: 11.5 } }
+                    Text { width: parent.width; text: meta; color: mut; elide: Text.ElideRight; font { family: sans; pixelSize: 12 } }
                 }
                 Image {
                     id: pinIc
@@ -307,15 +315,15 @@ Window {
             height: 42; color: "transparent"
             Rectangle { width: parent.width; height: 1; color: line }
             Row {
-                anchors { fill: parent; leftMargin: 16; rightMargin: 16 }
-                spacing: (width - hints.childrenRect.width) / 3
+                anchors.centerIn: parent
+                spacing: 18
                 Repeater {
                     id: hints
                     model: [["1–9", "paste"], ["⇧↵", "plain text"], ["^P", "pin"], ["Del", "remove"]]
                     Row {
                         spacing: 5; anchors.verticalCenter: parent.verticalCenter
                         Kbd { label: modelData[0]; small: true }
-                        Text { text: modelData[1]; color: mut; font { family: sans; pixelSize: 11.5 } anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: modelData[1]; color: mut; font { family: sans; pixelSize: 12 } anchors.verticalCenter: parent.verticalCenter }
                     }
                 }
             }

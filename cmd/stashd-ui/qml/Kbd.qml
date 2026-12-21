@@ -22,6 +22,6 @@ Rectangle {
     Text {
         id: t; anchors.centerIn: parent; text: k.label
         color: lit ? "#ffffff" : w.mut
-        font { family: "Inter"; pixelSize: 10.5; weight: Font.DemiBold }
+        font { family: "Inter"; pixelSize: 11; weight: Font.DemiBold }
     }
 }
