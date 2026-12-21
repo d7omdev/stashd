@@ -47,12 +47,20 @@ install destdir="" prefix="/usr/local":
     install -Dm644 third_party/hugeicons-LICENSE {{destdir}}{{prefix}}/share/licenses/stashd/hugeicons-LICENSE
 
 uninstall destdir="" prefix="/usr/local":
-    rm -f {{destdir}}{{prefix}}/bin/stashd {{destdir}}{{prefix}}/bin/stashd-ui \
-      {{destdir}}{{prefix}}/lib/systemd/user/stashd.service \
-      {{destdir}}{{prefix}}/share/applications/dev.d7om.Stashd.desktop \
-      {{destdir}}{{prefix}}/share/icons/hicolor/scalable/apps/stashd.svg \
-      {{destdir}}{{prefix}}/share/metainfo/dev.d7om.Stashd.metainfo.xml
-    rm -rf {{destdir}}{{prefix}}/share/licenses/stashd
+    #!/usr/bin/env bash
+    set -eu
+    root="{{destdir}}{{prefix}}"
+    if [ -e "$root/bin/stashd" ] && [ ! -w "$root/bin" ]; then
+        echo "$root is not writable by you: run  sudo just uninstall" >&2
+        exit 1
+    fi
+    rm -f "$root/bin/stashd" "$root/bin/stashd-ui" \
+      "$root/lib/systemd/user/stashd.service" \
+      "$root/share/applications/dev.d7om.Stashd.desktop" \
+      "$root/share/icons/hicolor/scalable/apps/stashd.svg" \
+      "$root/share/metainfo/dev.d7om.Stashd.metainfo.xml"
+    rm -rf "$root/share/licenses/stashd"
+
 
 # .deb and .rpm into dist/ (needs nfpm)
 package ver="0.1.0":
