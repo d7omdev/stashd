@@ -1,18 +1,121 @@
-# Stashd
+<p align="center">
+  <img src="docs/icon.png" width="112" alt="Stashd icon">
+</p>
 
-A fast, native clipboard manager for Linux, with a popup right at your cursor. **Formerly clipse-gui.**
+<h1 align="center">Stashd</h1>
 
-![Stashd: popup at the cursor with search highlighting, then the window: bulk select, pinned filter, image preview, theme and accent, settings](docs/demo.gif)
+<p align="center">
+  A fast, native clipboard manager for Linux, with a popup right at your cursor.<br>
+  <sub>Formerly <b>clipse-gui</b>.</sub>
+</p>
 
-- **Opens at the cursor in milliseconds.** Press a number key to paste, type to filter, Esc or click outside to close.
+![Stashd: the popup at the cursor with search highlighting, then the window with bulk select, the pinned filter, image preview, theme and accent, and settings](docs/demo.gif)
+
+## Features
+
+- **Opens at the cursor in milliseconds.** Type to filter, press `1`–`9` to paste, `Esc` or a click outside to close.
+- **Everything you copy.** Text, links, code, colours, paths and images, each with its own icon. Pinned clips are kept forever.
 - **Private by default.** Password-manager copies are never saved, you can ignore whole apps, and one switch pauses history.
-- **Bulk delete.** Mark clips with Shift+↑/↓, Insert or Alt+Space, then Delete once. Space opens a copied link, file or folder, and Shift+Space previews it.
-- **Everything you copy**: text, links, code, colours, paths and images, with pins that are kept forever.
-- **Looks native**: graphite surfaces with depth, dark, light or system theme, and one accent colour you choose.
-- **Arabic and other right-to-left text** reads right-to-left in a proper font. Code and paths use a monospace font.
+- **Made for keyboards.** Search with highlighting, a pinned-only filter, bulk select and delete, `Space` to open a copied link, file or folder, and a full preview with find, JSON formatting and image zoom.
+- **Looks native.** Graphite surfaces with depth, dark, light or system theme, a compact mode, and one accent colour you choose.
+- **Right-to-left text** such as Arabic reads right-to-left in a proper font. Code and paths use a monospace font.
 - **Tray icon** with your latest clips for quick paste.
 
-Stashd is a Go background service with a Qt 6 Quick (QML) interface. It no longer needs the clipse CLI or Python.
+Stashd is a Go background service with a Qt 6 Quick (QML) interface. It does not need the clipse CLI or Python.
+
+## Install
+
+**Arch Linux (AUR)**
+
+```sh
+yay -S stashd
+```
+
+It replaces `clipse-gui`, so updating swaps one for the other.
+
+**Debian, Ubuntu and Fedora**
+
+Download the `.deb` or `.rpm` from the [releases page](../../releases), then:
+
+```sh
+sudo apt install ./stashd_*.deb      # Debian, Ubuntu
+sudo dnf install ./stashd-*.rpm      # Fedora
+```
+
+**Start it**
+
+```sh
+systemctl --user enable --now stashd
+```
+
+This runs the clipboard service and the tray icon. The window and popup start on demand.
+
+**What it needs:** Qt 6.5 or newer, [wl-clipboard](https://github.com/bugaevc/wl-clipboard) on Wayland (or `xclip` on X11), and [layer-shell-qt](https://invent.kde.org/plasma/layer-shell-qt) for the popup on wlroots-style compositors. To paste into the app you were using, install `wtype` on Wayland or `xdotool` on X11. Packages list these for you.
+
+## Set up your shortcut
+
+Your desktop owns global shortcuts, so bind the popup there. The command is `stashd popup`. A second one, `stashd toggle`, shows or hides the main window.
+
+**Hyprland**
+
+```
+bind = SUPER, V, exec, stashd popup
+bind = SUPER SHIFT, V, exec, stashd toggle
+```
+
+With the newer Lua config:
+
+```lua
+hl.bind("SUPER + V", hl.dsp.exec_cmd("stashd popup"))
+hl.bind("SUPER + SHIFT + V", hl.dsp.exec_cmd("stashd toggle"))
+```
+
+**Sway and i3**
+
+```
+bindsym $mod+v exec stashd popup
+bindsym $mod+Shift+v exec stashd toggle
+```
+
+**Niri**
+
+```kdl
+binds {
+    Mod+V { spawn "stashd" "popup"; }
+    Mod+Shift+V { spawn "stashd" "toggle"; }
+}
+```
+
+**GNOME and KDE Plasma**
+
+Add a custom shortcut in the system keyboard settings and set its command to `stashd popup`.
+
+**Where the popup opens**
+
+| Desktop | Placement |
+| --- | --- |
+| Hyprland, X11 | exactly at the cursor |
+| Sway, Niri | next to the focused window |
+| GNOME, KDE | centred |
+
+## Using it
+
+| Key | Popup | Window |
+| --- | :---: | :---: |
+| Type to search, `Ctrl+F` to focus search | yes | yes |
+| `↑` `↓` or `Ctrl+J` `Ctrl+K` to move | yes | yes |
+| `Enter` paste, `Shift+Enter` paste as plain text | yes | yes |
+| `1`–`9` paste that clip | yes | yes |
+| `Tab` show pinned clips only | yes | yes |
+| `Esc` clear the search, then close | yes | yes |
+| `Ctrl+click` open a link in the browser | yes | yes |
+| `Space` open a link, file or folder, `Ctrl+O` open the folder | | yes |
+| `Shift+Space` preview (find, format JSON, zoom images) | | yes |
+| `Ctrl+P` pin or unpin | | yes |
+| `Shift+↑` `Shift+↓`, `Insert` or `Alt+Space` to select several, `Ctrl+A` for all | | yes |
+| `Del` delete the clip or the selection (asks first) | | yes |
+
+Open the Settings page with `stashd settings` or the gear in the window.
 
 ## Coming from clipse-gui
 
@@ -20,50 +123,55 @@ Stashd is a Go background service with a Qt 6 Quick (QML) interface. It no longe
 stashd import-clipse
 ```
 
-This copies your clipse history, pins and images, and your clipse-gui settings (theme, selection colour, paste commands and behaviour switches). It's safe to run twice and never overwrites Stashd settings you already have.
+This copies your clipse history, pins and images, and your clipse-gui settings (theme, selection colour, paste commands and behaviour switches). It is safe to run twice and never overwrites Stashd settings you already have.
 
-## Install
+## Privacy
 
-- **Arch (AUR):** `stashd`. It replaces `clipse-gui`, so updating swaps one for the other.
-- **Debian/Ubuntu and Fedora:** `.deb` and `.rpm` from the releases page.
+- Copies from password managers are skipped. Stashd honours the `x-kde-passwordManagerHint` that KeePassXC, Bitwarden, 1Password and others set.
+- Add apps to the ignore list in Settings. Matching is by window class or title, ignoring case.
+- Pause history with one switch, or `stashd pause` and `stashd resume`.
+- Everything stays on your machine, in a local SQLite database. Nothing is sent anywhere.
 
-From source (needs Go 1.26, [just](https://github.com/casey/just) and Qt 6 with QtQuick and layer-shell-qt; the first build compiles the Qt bindings and takes a while):
+## Command line
+
+| Command | What it does |
+| --- | --- |
+| `stashd daemon` | run the clipboard service (the systemd unit does this) |
+| `stashd popup` | show the popup at the cursor |
+| `stashd show`, `toggle`, `hide` | control the main window |
+| `stashd settings` | open the window on Settings |
+| `stashd list [-n N] [--json]` | print your history |
+| `stashd pin ID`, `stashd delete ID` | pin or delete one clip |
+| `stashd clear [all\|images\|text\|unpinned]` | clear history |
+| `stashd pause`, `stashd resume` | stop or start recording |
+| `stashd set KEY VALUE` | change a setting, for example `stashd set accent_color '"#4ade80"'` |
+| `stashd import-clipse` | import from clipse and clipse-gui |
+
+## Configuration
+
+| What | Where |
+| --- | --- |
+| Settings | `~/.config/stashd/settings.json` |
+| History limits and ignored apps | `~/.config/stashd/config.json` (`maxHistory`, `deleteAfter`, `excludedApps`, `allowDuplicates`) |
+| History | `~/.local/share/stashd/stashd.db`, with images stored as files beside it |
+
+## Build from source
+
+You need Go 1.26, [just](https://github.com/casey/just) and the Qt 6 development files (QtQuick and QtQml). The first build compiles the Qt bindings and takes a few minutes.
 
 ```sh
 just build
 sudo just install            # or: just install "" ~/.local
-systemctl --user enable --now stashd
 ```
 
-## Use it
-
-Bind the popup in your compositor. On Hyprland:
-
-```
-bind = SUPER, V, exec, stashd popup
-bind = SUPER SHIFT, V, exec, stashd toggle
-```
-
-Where the popup opens:
-
-- **Hyprland, X11:** exactly at the cursor.
-- **Sway, Niri:** next to the focused window.
-- **GNOME:** centred.
-
-KDE currently falls back to centring; exact cursor placement there is planned.
-
-Keys in the window and popup: `1`–`9` paste, `Enter` pastes the selection, `Shift+Enter` pastes as plain text, `Ctrl+P` pins, `Del` deletes.
-
-Other commands: `stashd list`, `stashd pause`, `stashd resume`, `stashd settings`, `stashd set KEY VALUE`.
-
-Settings live in `~/.config/stashd/settings.json`. History limits and ignored apps use clipse's own `~/.config/stashd/config.json` keys (`maxHistory`, `deleteAfter`, `excludedApps`, `allowDuplicates`). History is in `~/.local/share/stashd/stashd.db`, with images stored as files beside it.
+For development, `just dev` watches the source, rebuilds and restarts the service and window on every change. `just test` runs the tests.
 
 ## Credits
 
-Stashd's clipboard watching, config and history rules come from [clipse](https://github.com/savedra1/clipse) by **savedra1**, under the MIT licence. The code is vendored under `internal/clipse/` (upstream commit recorded in `third_party/clipse-COMMIT`). Its TUI is removed and history storage sits behind an interface so Stashd can use SQLite. clipse's licence is kept in `third_party/clipse-LICENSE`.
+Stashd's clipboard watching, config and history rules come from [clipse](https://github.com/savedra1/clipse) by **savedra1**, under the MIT licence. The code is vendored under `internal/clipse/`, with the upstream commit recorded in `third_party/clipse-COMMIT`. Its TUI is removed and history storage sits behind an interface so Stashd can use SQLite.
 
-The interface is built with [miqt](https://github.com/mappu/miqt) and the tray with [fyne.io/systray](https://github.com/fyne-io/systray).
+The interface is built with [miqt](https://github.com/mappu/miqt), the tray with [fyne.io/systray](https://github.com/fyne-io/systray), and the icons are from [Hugeicons](https://hugeicons.com) (free set). Their licences are in `third_party/`.
 
 ## Licence
 
-MIT
+[MIT](LICENSE)
