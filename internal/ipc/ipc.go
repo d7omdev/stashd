@@ -36,16 +36,15 @@ func SocketPath() string {
 	return filepath.Join(os.TempDir(), "stashd-"+strconv.Itoa(os.Getuid())+".sock")
 }
 
-
 // Handler answers one request; it returns the reply to send (nil for none).
 type Handler func(Request) (any, error)
 
 // Server accepts connections and fans out change events to subscribers.
 type Server struct {
-	ln      net.Listener
-	handle  Handler
-	mu      sync.Mutex
-	subs    map[chan struct{}]struct{}
+	ln     net.Listener
+	handle Handler
+	mu     sync.Mutex
+	subs   map[chan struct{}]struct{}
 }
 
 func Listen(path string, h Handler) (*Server, error) {

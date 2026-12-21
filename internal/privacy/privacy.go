@@ -14,10 +14,10 @@ const PasswordManagerHint = "x-kde-passwordManagerHint"
 type Reason string
 
 const (
-	Allowed         Reason = ""
-	Sensitive       Reason = "sensitive (password manager)"
-	Paused          Reason = "history paused"
-	ExcludedApp     Reason = "excluded app"
+	Allowed     Reason = ""
+	Sensitive   Reason = "sensitive (password manager)"
+	Paused      Reason = "history paused"
+	ExcludedApp Reason = "excluded app"
 )
 
 // Input is everything the filter looks at for one clipboard change.
