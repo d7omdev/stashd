@@ -140,3 +140,19 @@ paste_simulation_cmd_wayland = wtype -M ctrl -M shift -P v -p v -m shift -m ctrl
 		t.Fatal("missing file should error")
 	}
 }
+
+func TestOpenOnSpaceDefaultsOnForOldFiles(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.json")
+	os.WriteFile(p, []byte(`{"compact_mode": true}`), 0o644)
+	got, err := LoadFrom(p)
+	if err != nil || !got.OpenOnSpace {
+		t.Fatalf("open_on_space should default on: %+v %v", got.OpenOnSpace, err)
+	}
+}
+
+func TestPasteCommands(t *testing.T) {
+	c := Defaults().PasteCommands()
+	if c.CopyToolCmd != "wl-copy" || c.PasteSimulationCmdWayland != "wtype -M ctrl -P v -p v -m ctrl" || c.PasteSimulationDelayMs != 150 {
+		t.Errorf("defaults drifted from clipse-gui: %+v", c)
+	}
+}

@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/d7omdev/stashd/internal/atomicfile"
 )
 
 // ServiceConfig is the part of clipse's config.json that the Settings window edits.
@@ -78,7 +80,7 @@ func SaveService(path string, c ServiceConfig) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(path, append(b, '\n'))
+	return atomicfile.Write(path, append(b, '\n'), 0o755)
 }
 
 func readJSONObject(path string) (map[string]json.RawMessage, error) {

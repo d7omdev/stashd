@@ -18,6 +18,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/d7omdev/stashd/internal/atomicfile"
+	"github.com/d7omdev/stashd/internal/paste"
 )
 
 // Settings is settings.json. Groups follow the Settings window:
@@ -28,6 +31,7 @@ type Settings struct {
 	HoverToSelect        bool `json:"hover_to_select"`        // moving the pointer over a row selects it
 	ClearSearchOnEscape  bool `json:"clear_search_on_escape"` // first Esc clears the search, second closes
 	OpenLinksWithBrowser bool `json:"open_links_with_browser"`
+	OpenOnSpace          bool `json:"open_on_space"` // Space opens a link or path clip instead of previewing it
 	MinimizeToTray       bool `json:"minimize_to_tray"`
 	TrayItemsCount       int  `json:"tray_items_count"`
 	TrayPasteOnSelect    bool `json:"tray_paste_on_select"`
@@ -43,7 +47,6 @@ type Settings struct {
 	Theme       string `json:"theme"`        // "system" | "dark" | "light"
 	AccentColor string `json:"accent_color"` // one accent, used for selection and switches
 	CompactMode bool   `json:"compact_mode"`
-	Language    string `json:"language"` // "" = follow the system
 
 	// Shortcuts (global keys are bound in the compositor; these are shown in the window)
 	PopupShortcut  string `json:"popup_shortcut"`
@@ -66,6 +69,7 @@ func Defaults() Settings {
 		HoverToSelect:             true,
 		ClearSearchOnEscape:       true,
 		OpenLinksWithBrowser:      true,
+		OpenOnSpace:               true,
 		MinimizeToTray:            true,
 		TrayItemsCount:            20,
 		TrayPasteOnSelect:         true,
@@ -111,6 +115,17 @@ func (s *Settings) Normalize() {
 	}
 }
 
+// PasteCommands are the copy and paste-simulation commands from these settings.
+func (s Settings) PasteCommands() paste.Commands {
+	return paste.Commands{
+		CopyToolCmd:               s.CopyToolCmd,
+		X11CopyToolCmd:            s.X11CopyToolCmd,
+		PasteSimulationCmdWayland: s.PasteSimulationCmdWayland,
+		PasteSimulationCmdX11:     s.PasteSimulationCmdX11,
+		PasteSimulationDelayMs:    s.PasteSimulationDelayMs,
+	}
+}
+
 // Dir is ~/.config/stashd (or $XDG_CONFIG_HOME/stashd).
 func Dir() string {
 	base, err := os.UserConfigDir()
@@ -151,27 +166,7 @@ func SaveTo(path string, s Settings) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(path, append(b, '\n'))
-}
-
-func writeAtomic(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return atomicfile.Write(path, append(b, '\n'), 0o755)
 }
 
 // Set changes one setting by its JSON key, from the Settings window.
