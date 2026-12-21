@@ -1,0 +1,68 @@
+package view
+
+import (
+	"testing"
+	"time"
+
+	"github.com/d7omdev/stashd/internal/kind"
+	"github.com/d7omdev/stashd/internal/store"
+)
+
+func TestBuildGroupsFiltersNumbers(t *testing.T) {
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.Local)
+	clips := []store.Clip{
+		{Value: "today text", Kind: kind.Text, SourceApp: "Kitty", CreatedAt: now.Add(-2 * time.Minute)},
+		{Value: "https://x.dev", Kind: kind.URL, CreatedAt: now.Add(-3 * time.Hour)},
+		{Value: "pinned ssh", Kind: kind.Code, Pinned: true, CreatedAt: now.Add(-30 * 24 * time.Hour)},
+		{Value: "line1\nline2\n", Kind: kind.Text, CreatedAt: now.Add(-25 * time.Hour)},
+		{Value: "📷 a.png", FilePath: "/i/a.png", Kind: kind.Image, CreatedAt: now.Add(-50 * time.Hour)},
+	}
+	rows := Build(clips, Filter{}, now)
+	groups := []string{}
+	for _, r := range rows {
+		groups = append(groups, r.Group)
+	}
+	want := []string{"Pinned", "Today", "Today", "Yesterday", "Earlier"}
+	for i := range want {
+		if groups[i] != want[i] {
+			t.Fatalf("groups %v", groups)
+		}
+	}
+	if rows[0].Number != 1 || rows[4].Number != 5 {
+		t.Fatal("numbers")
+	}
+	if rows[1].Meta != "Kitty · 2m" || rows[3].Meta != "Sun · 2 lines" && rows[3].Meta != "Sat · 2 lines" {
+		t.Fatalf("meta %q / %q", rows[1].Meta, rows[3].Meta)
+	}
+	if rows[4].ImageURL != "file:///i/a.png" || rows[4].Title != "Image" {
+		t.Fatalf("image row %+v", rows[4])
+	}
+	if got := Build(clips, Filter{Kind: "url"}, now); len(got) != 1 {
+		t.Fatalf("kind filter: %d", len(got))
+	}
+	if got := Build(clips, Filter{Query: "KITTY"}, now); len(got) != 1 {
+		t.Fatalf("query matches app name: %d", len(got))
+	}
+}
+
+func TestRTLAndTitle(t *testing.T) {
+	if !IsRTL("  «اتفقنا» نتقابل") || IsRTL("ok تمام") || IsRTL("123") {
+		t.Fatal("rtl")
+	}
+	if Title("\n\n   hello    world \nnext") != "hello world" || Title("  \n") != "(blank)" {
+		t.Fatal("title")
+	}
+}
+
+func TestAgo(t *testing.T) {
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.Local)
+	cases := map[time.Duration]string{10 * time.Second: "now", 5 * time.Minute: "5m", 3 * time.Hour: "3h"}
+	for d, w := range cases {
+		if g := Ago(now.Add(-d), now); g != w {
+			t.Errorf("%s: %s", d, g)
+		}
+	}
+	if g := Ago(now.AddDate(0, 0, -20), now); g != "1 Dec" {
+		t.Error(g)
+	}
+}
