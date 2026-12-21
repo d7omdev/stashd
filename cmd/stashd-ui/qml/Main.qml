@@ -29,6 +29,10 @@ Window {
     readonly property string mono: "JetBrains Mono"
     readonly property int pad: 30   // room for the shadow around the card
     property bool settingsOpen: appOpenSettings
+    property bool previewOpen: false
+    // Opening a page must move keyboard focus into it, or keys keep going to the search field.
+    onPreviewOpenChanged: if (previewOpen) Qt.callLater(() => { if (previewLoader.item) previewLoader.item.forceActiveFocus() })
+    onSettingsOpenChanged: if (settingsOpen) Qt.callLater(() => { if (settingsLoader.item) settingsLoader.item.forceActiveFocus() })
 
     function kindColor(k) {
         if (k === "url") return dark ? "#7cb7ff" : "#2563eb"
@@ -196,6 +200,33 @@ Window {
             }
         }
 
+        // ---------- preview (Space), slides over the list like Settings ----------
+        Item { z: 9; anchors.fill: parent; id: previewWrap; clip: previewLayer.x > 0; visible: previewLayer.shownFrac > 0.001
+        Rectangle {
+            id: previewLayer
+            width: parent.width; height: parent.height
+            radius: 20
+            color: dark ? "#141418" : "#f7f7f9"
+            property real shownFrac: win.previewOpen ? 1 : 0
+            Behavior on shownFrac { SpringAnimation { spring: 4.5; damping: 0.4; epsilon: 0.002 } }
+            x: Math.round((1 - shownFrac) * width)
+            border.color: dark ? Qt.rgba(1,1,1,.07) : Qt.rgba(0,0,0,.07); border.width: 1
+            clip: true
+            Loader {
+                id: previewLoader
+                anchors.fill: parent; anchors.margins: 1
+                active: win.previewOpen || previewWrap.visible
+                onLoaded: if (win.previewOpen) item.forceActiveFocus()
+                focus: win.previewOpen
+                sourceComponent: Preview {
+                    t: win
+                    focus: true
+                    onClose: { win.previewOpen = false; search.forceActiveFocus() }
+                }
+            }
+        }
+        }
+
         // ---------- settings page (slides over the list) ----------
         Item { z: 10; anchors.fill: parent; id: settingsWrap; clip: settingsLayer.x > 0; visible: settingsLayer.shownFrac > 0.001
         Rectangle {
@@ -210,8 +241,10 @@ Window {
             border.color: dark ? Qt.rgba(1,1,1,.07) : Qt.rgba(0,0,0,.07); border.width: 1
             clip: true
             Loader {
+                id: settingsLoader
                 anchors.fill: parent; anchors.margins: 1
                 active: win.settingsOpen || settingsWrap.visible
+                onLoaded: if (win.settingsOpen) item.forceActiveFocus()
                 focus: win.settingsOpen
                 sourceComponent: Settings {
                     t: win
@@ -346,7 +379,7 @@ Window {
                 spacing: 18
                 Repeater {
                     id: hints
-                    model: [["1–9", "paste"], ["Tab", "pins"], ["^P", "pin"], ["Del", "remove"]]
+                    model: [["1–9", "paste"], ["Space", "preview"], ["Tab", "pins"], ["^P", "pin"]]
                     Row {
                         spacing: 5; anchors.verticalCenter: parent.verticalCenter
                         Kbd { label: modelData[0]; small: true }
@@ -368,6 +401,8 @@ Window {
                 list.decrementCurrentIndex(); e.accepted = true
             } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
                 act(mod & Qt.ShiftModifier ? "pastePlain" : "paste", {}); e.accepted = true
+            } else if (e.key === Qt.Key_Space && (search.text === "" || mod & Qt.ShiftModifier)) {   // clipse-gui: Space previews
+                act("preview", {}); win.previewOpen = true; e.accepted = true
             } else if (e.key === Qt.Key_Tab) {   // clipse-gui: Tab shows only pinned clips
                 send({ op: "kind", kind: appKind === "pinned" ? "all" : "pinned" }); e.accepted = true
             } else if (e.key === Qt.Key_P && mod & Qt.ControlModifier) {

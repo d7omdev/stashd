@@ -27,6 +27,7 @@ import (
 	"github.com/d7omdev/stashd/internal/cursor"
 	"github.com/d7omdev/stashd/internal/ipc"
 	"github.com/d7omdev/stashd/internal/paste"
+	"github.com/d7omdev/stashd/internal/preview"
 	"github.com/d7omdev/stashd/internal/settings"
 	"github.com/d7omdev/stashd/internal/state"
 	"github.com/d7omdev/stashd/internal/store"
@@ -70,6 +71,8 @@ type app struct {
 	popup      *qt.QWindow
 	popupFull  bool
 	prefs      settings.Settings
+	preview    view.Row // clip shown in the preview page
+	previewRow int
 	openSerial int
 
 	mu      sync.Mutex
@@ -125,6 +128,7 @@ func main() {
 	a.setProp("appHoverSelect", prefs.HoverToSelect)
 	a.setProp("appOpenSettings", *openSettings)
 	a.setProp("appKind", "")
+	a.setProp("appPreviewJson", "")
 	a.setProp("appSettingsScroll", os.Getenv("STASHD_SETTINGS_SCROLL") != "")
 	a.prefs = prefs
 	a.publishSettings()
@@ -422,6 +426,22 @@ func (a *app) command(raw string) {
 	case "kind":
 		a.filter.Kind = c.Kind
 		a.reload()
+	case "preview":
+		if r, ok := row(); ok {
+			a.preview = r
+			a.publishPreview(c.Row, "")
+		}
+	case "previewFormat":
+		if out, changed := preview.Format(a.preview.Clip.Value); changed {
+			a.preview.Clip.Value = out
+			a.publishPreview(-1, "Text formatted")
+		} else {
+			a.publishPreview(-1, "No formatting applied")
+		}
+	case "copyText":
+		if err := a.cmds.Copy(c.Query, ""); err != nil {
+			fmt.Fprintln(os.Stderr, "stashd-ui: copy:", err)
+		}
 	case "pin":
 		if r, ok := row(); ok {
 			a.st.TogglePin(r.Clip.Recorded)
@@ -774,4 +794,31 @@ func setAutostart(on bool) error {
 		return err
 	}
 	return os.WriteFile(p, []byte("[Desktop Entry]\nType=Application\nName=Stashd\nComment=Clipboard history\nExec=stashd-ui --resident\nIcon=stashd\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n"), 0o644)
+}
+
+// publishPreview sends the preview page its clip. row -1 keeps the last row.
+func (a *app) publishPreview(row int, flash string) {
+	if row >= 0 {
+		a.previewRow = row
+	}
+	r := a.preview
+	heading := map[string]string{"text": "Text", "url": "Link", "code": "Code", "image": "Image", "path": "Path", "color": "Colour"}[string(r.Clip.Kind)]
+	if heading == "" {
+		heading = "Text"
+	}
+	meta := []string{}
+	for _, part := range strings.Split(r.Meta, " · ") { // "Kitty · 2m · 3 lines": keep app and age
+		if part != "" && !strings.Contains(part, "line") {
+			meta = append(meta, part)
+		}
+	}
+	if r.Clip.Kind != "image" {
+		meta = append(meta, preview.Stats(r.Clip.Value))
+	}
+	b, _ := json.Marshal(map[string]any{
+		"row": a.previewRow, "kind": r.Clip.Kind, "value": r.Clip.Value, "imageUrl": r.ImageURL,
+		"rtl": view.IsRTL(r.Clip.Value), "heading": heading, "meta": strings.Join(meta, " · "),
+		"flash": flash, "nonce": time.Now().UnixNano(), // re-publish even when nothing else changed
+	})
+	a.setProp("appPreviewJson", string(b))
 }
