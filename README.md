@@ -35,7 +35,7 @@ It replaces `clipse-gui`, so updating swaps one for the other.
 
 **Debian, Ubuntu and Fedora**
 
-Download the `.deb` or `.rpm` from the [releases page](../../releases), then:
+Download the `.deb` or `.rpm` from the [releases page](../../releases). The `.deb` is built on Debian 13 and the `.rpm` on current Fedora, so older releases with Qt before 6.5 (such as Ubuntu 24.04) are not supported. Then:
 
 ```sh
 sudo apt install ./stashd_*.deb      # Debian, Ubuntu
