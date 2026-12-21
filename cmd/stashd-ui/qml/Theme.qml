@@ -1,0 +1,30 @@
+import QtQuick
+import "Icons.js" as Ic
+
+QtObject {
+    readonly property bool dark: appTheme === "system" ? Qt.styleHints.colorScheme !== Qt.ColorScheme.Light : appTheme !== "light"
+    readonly property color acc: appAccent
+    property color s1: dark ? "#1a1a20" : "#ffffff"
+    property color s2: dark ? "#23232b" : "#eeeef2"
+    readonly property color raised: dark ? s1 : "#ffffff"
+    readonly property color lift: dark ? s2 : "#ffffff"
+    readonly property color well: dark ? "#121216" : "#f1f1f4"
+    readonly property color page: dark ? "#141418" : "#f7f7f9"
+    readonly property color fg: dark ? "#ececf2" : "#17171c"
+    readonly property color mut: dark ? "#8b8b98" : "#55555f"
+    readonly property color line: dark ? Qt.rgba(1,1,1,.06) : Qt.rgba(0,0,0,.09)
+    readonly property color ring: dark ? Qt.rgba(1,1,1,.07) : Qt.rgba(0,0,0,.07)
+    readonly property string sans: "Inter"
+    readonly property string arabic: "Noto Sans Arabic"
+    readonly property string mono: "JetBrains Mono"
+
+    function kindColor(k) {
+        if (k === "url") return dark ? "#7cb7ff" : "#2563eb"
+        if (k === "code") return dark ? "#6ee7b7" : "#059669"
+        if (k === "color") return dark ? "#c4b5fd" : "#7c3aed"
+        if (k === "path") return dark ? "#fcd34d" : "#b45309"
+        return mut
+    }
+    function svg(name, c) { return Ic.svg(name, c) }
+    function send(cmd) { control.setData(control.index(0, 0), JSON.stringify(cmd), 0x0100) }
+}

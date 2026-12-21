@@ -14,6 +14,18 @@ Item {
     readonly property bool isImage: d.kind === "image"
     readonly property bool isMono: d.kind === "code" || d.kind === "path" || d.kind === "color"
 
+    // Text zooms 0.6x..3x; an image is "fit" at 1 and zooms up to 8x, panning inside its frame.
+    function zoomBy(f) {
+        var lo = isImage ? 1 : 0.6, hi = isImage ? 8 : 3
+        var nz = Math.max(lo, Math.min(hi, zoom * f))
+        if (nz === zoom) return
+        if (!isImage || imgFlick.contentWidth <= 0 || imgFlick.contentHeight <= 0) { zoom = nz; return }
+        var cx = (imgFlick.contentX + imgFlick.width / 2) / imgFlick.contentWidth
+        var cy = (imgFlick.contentY + imgFlick.height / 2) / imgFlick.contentHeight
+        zoom = nz
+        imgFlick.contentX = Math.max(0, Math.min(cx * imgFlick.contentWidth - imgFlick.width / 2, imgFlick.contentWidth - imgFlick.width))
+        imgFlick.contentY = Math.max(0, Math.min(cy * imgFlick.contentHeight - imgFlick.height / 2, imgFlick.contentHeight - imgFlick.height))
+    }
     function say(msg) { flash = msg; flashTimer.restart() }
     Timer { id: flashTimer; interval: 1400; onTriggered: pv.flash = "" }
 
@@ -49,9 +61,9 @@ Item {
             t.send({ op: "copyText", query: sel || body.text })
             say(sel ? "Selection copied" : "All text copied"); e.accepted = true
         } else if (ctrl && (e.key === Qt.Key_Plus || e.key === Qt.Key_Equal)) {
-            zoom = Math.min(3, zoom + 0.1); e.accepted = true
+            zoomBy(isImage ? 1.25 : 1.1); e.accepted = true
         } else if (ctrl && e.key === Qt.Key_Minus) {
-            zoom = Math.max(0.6, zoom - 0.1); e.accepted = true
+            zoomBy(isImage ? 0.8 : 1 / 1.1); e.accepted = true
         } else if (ctrl && e.key === Qt.Key_0) {
             zoom = 1.0; e.accepted = true
         } else if (e.key === Qt.Key_Down) { flick.contentY = Math.min(flick.contentY + 40, Math.max(0, flick.contentHeight - flick.height)); e.accepted = true }
@@ -67,13 +79,7 @@ Item {
         id: head
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: 52
-        Rectangle {
-            id: back
-            x: 10; width: 30; height: 30; radius: 9; anchors.verticalCenter: parent.verticalCenter
-            color: backMa.containsMouse ? t.s2 : "transparent"
-            Text { anchors.centerIn: parent; text: "‹"; color: t.fg; font { family: t.sans; pixelSize: 22 } }
-            MouseArea { id: backMa; anchors.fill: parent; hoverEnabled: true; onClicked: pv.close() }
-        }
+        BackButton { id: back; th: t; onClicked: pv.close() }
         Column {
             anchors { left: back.right; leftMargin: 8; right: pasteBtn.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
             spacing: 1
@@ -102,7 +108,7 @@ Item {
         visible: false
         anchors { left: parent.left; right: parent.right; top: head.bottom; margins: 10 }
         height: visible ? 32 : 0; radius: 9
-        color: t.dark ? "#121216" : "#f1f1f4"
+        color: t.well
         border.color: findInput.activeFocus ? Qt.rgba(t.acc.r, t.acc.g, t.acc.b, .6) : t.line; border.width: 1
         TextInput {
             id: findInput
@@ -137,14 +143,28 @@ Item {
             Keys.forwardTo: [pv]
         }
     }
-    Image {
+    Flickable {
+        id: imgFlick
         visible: isImage
-        anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: foot.top; margins: 16 }
-        source: isImage ? d.imageUrl : ""
-        fillMode: Image.PreserveAspectFit
-        asynchronous: true
-        scale: pv.zoom
-        smooth: true; mipmap: true
+        anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: foot.top }
+        clip: true; boundsBehavior: Flickable.StopAtBounds
+        contentWidth: Math.max(width, img.width); contentHeight: Math.max(height, img.height)
+        Image {
+            id: img
+            readonly property real fit: implicitWidth > 0 ? Math.min(imgFlick.width / implicitWidth, imgFlick.height / implicitHeight) : 1
+            width: implicitWidth * fit * pv.zoom; height: implicitHeight * fit * pv.zoom
+            x: Math.max(0, (imgFlick.contentWidth - width) / 2); y: Math.max(0, (imgFlick.contentHeight - height) / 2)
+            source: isImage ? d.imageUrl : ""
+            asynchronous: true; smooth: true; mipmap: true
+        }
+    }
+
+    // Above the flickable so it, not the flickable, gets the wheel. NoButton leaves drag-to-pan alone.
+    MouseArea {
+        anchors.fill: imgFlick
+        visible: isImage
+        acceptedButtons: Qt.NoButton
+        onWheel: (w) => { pv.zoomBy(Math.pow(1.0015, w.angleDelta.y)); w.accepted = true }
     }
 
     // footer: key hints, or a short status after an action
@@ -160,7 +180,7 @@ Item {
         Row {
             anchors.centerIn: parent; spacing: 14; visible: pv.flash === ""
             Repeater {
-                model: isImage ? [["Space", "close"], ["↵", "paste"], ["^+ ^−", "zoom"]]
+                model: isImage ? [["Space", "close"], ["↵", "paste"], ["Scroll ^+ ^−", "zoom"]]
                                : [["Space", "close"], ["^F", "find"], ["^B", "format"], ["^C", "copy"], ["^+ ^−", "zoom"]]
                 Row {
                     spacing: 5

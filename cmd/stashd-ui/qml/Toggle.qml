@@ -1,17 +1,16 @@
 import QtQuick
 
-// On/off switch. The accent colour is used only here and for selection.
 Item {
     id: sw
     property bool checked: false
     signal toggled(bool value)
-    readonly property bool dark: appTheme === "system" ? Qt.styleHints.colorScheme !== Qt.ColorScheme.Light : appTheme !== "light"
+    Theme { id: th }
     width: 34; height: 20
     Rectangle {
         anchors.fill: parent; radius: 10
-        color: sw.checked ? appAccent : (dark ? "#2e2e38" : "#d9d9e0")
+        color: sw.checked ? th.acc : (th.dark ? "#2e2e38" : "#d9d9e0")
         Behavior on color { ColorAnimation { duration: 140 } }
-        border.color: dark ? Qt.rgba(1,1,1,.06) : Qt.rgba(0,0,0,.06); border.width: 1
+        border.color: th.dark ? Qt.rgba(1,1,1,.06) : Qt.rgba(0,0,0,.06); border.width: 1
     }
     Rectangle {
         id: knob

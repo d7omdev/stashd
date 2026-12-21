@@ -24,13 +24,7 @@ Item {
         id: head
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: 44
-        Rectangle {
-            id: back
-            x: 10; width: 30; height: 30; radius: 9; anchors.verticalCenter: parent.verticalCenter
-            color: backMa.containsMouse ? t.s2 : "transparent"
-            Text { anchors.centerIn: parent; text: "‹"; color: t.fg; font { family: t.sans; pixelSize: 22 } }
-            MouseArea { id: backMa; anchors.fill: parent; hoverEnabled: true; onClicked: page.close() }
-        }
+        BackButton { id: back; th: t; onClicked: page.close() }
         Text {
             anchors { left: back.right; leftMargin: 6; verticalCenter: parent.verticalCenter }
             text: "Settings"; color: t.fg; font { family: t.sans; pixelSize: 14; weight: Font.DemiBold }
@@ -59,9 +53,10 @@ Item {
                 Row2 { label: "Moving the pointer over a clip selects it"; Toggle { checked: s.hover_to_select; onToggled: (v) => set("hover_to_select", v) } }
                 Row2 { label: "Esc clears the search before it closes the window"; Toggle { checked: s.clear_search_on_escape; onToggled: (v) => set("clear_search_on_escape", v) } }
                 Row2 { label: "Links open in the browser on Ctrl+click"; Toggle { checked: s.open_links_with_browser; onToggled: (v) => set("open_links_with_browser", v) } }
+                Row2 { label: "Space opens links and files instead of previewing them (Shift+Space previews)"; Toggle { checked: s.open_on_space; onToggled: (v) => set("open_on_space", v) } }
                 Row2 { label: "Start Stashd when I log in"; Toggle { checked: s.start_on_login; onToggled: (v) => set("start_on_login", v) } }
                 Row2 { label: "Show Stashd in the tray"; Toggle { checked: s.minimize_to_tray; onToggled: (v) => set("minimize_to_tray", v) } }
-                Row2 { label: "Clips in the tray menu"; enabled: s.minimize_to_tray; Stepper { value: s.tray_items_count; from: 1; to: 50; onCommit: (v) => set("tray_items_count", v) } }
+                Row2 { label: "Clips in the tray menu"; enabled: s.minimize_to_tray; Stepper { value: s.tray_items_count; from: 0; to: 50; zeroText: "None"; onCommit: (v) => set("tray_items_count", v) } }
             }
 
             // ---- Privacy ----
@@ -134,14 +129,14 @@ Item {
 
             // ---- Shortcuts ----
             Group { title: "Shortcuts"
-                Row2 { label: "Open the popup at the cursor"; Text { text: s.popup_shortcut; color: t.mut; font { family: t.mono; pixelSize: 12 } } }
-                Row2 { label: "Open this window"; Text { text: s.window_shortcut; color: t.mut; font { family: t.mono; pixelSize: 12 } } }
+                Row2 { label: "Open the popup at the cursor"; Value { text: s.popup_shortcut } }
+                Row2 { label: "Open this window"; Value { text: s.window_shortcut } }
                 Text {
                     width: parent.width; wrapMode: Text.Wrap; color: t.mut; font { family: t.sans; pixelSize: 11 }
                     text: "Your desktop owns global shortcuts. On Hyprland, add these lines to hyprland.conf:"
                 }
                 Rectangle {
-                    width: parent.width; height: bind.implicitHeight + 16; radius: 8; color: t.dark ? "#121216" : "#f1f1f4"
+                    width: parent.width; height: bind.implicitHeight + 16; radius: 8; color: t.well
                     border.color: t.line; border.width: 1
                     Text {
                         id: bind; x: 10; y: 8; width: parent.width - 20; wrapMode: Text.WrapAnywhere
@@ -149,10 +144,10 @@ Item {
                         text: "bind = SUPER, V, exec, stashd popup\nbind = SUPER SHIFT, V, exec, stashd toggle"
                     }
                 }
-                Row2 { label: "Paste clip 1 to 9"; Text { text: "1 – 9"; color: t.mut; font { family: t.mono; pixelSize: 12 } } }
-                Row2 { label: "Paste as plain text"; Text { text: "Shift+Enter"; color: t.mut; font { family: t.mono; pixelSize: 12 } } }
-                Row2 { label: "Pin or unpin"; Text { text: "Ctrl+P"; color: t.mut; font { family: t.mono; pixelSize: 12 } } }
-                Row2 { label: "Delete a clip"; Text { text: "Del"; color: t.mut; font { family: t.mono; pixelSize: 12 } } }
+                Row2 { label: "Paste clip 1 to 9"; Value { text: "1 – 9" } }
+                Row2 { label: "Paste as plain text"; Value { text: "Shift+Enter" } }
+                Row2 { label: "Pin or unpin"; Value { text: "Ctrl+P" } }
+                Row2 { label: "Delete a clip"; Value { text: "Del" } }
             }
 
             Text {
@@ -173,7 +168,6 @@ Item {
             width: parent.width; height: body.height + 20; radius: 12
             color: t.s1
             border.color: t.dark ? Qt.rgba(1,1,1,.06) : Qt.rgba(0,0,0,.07); border.width: 1
-            Rectangle { x: 12; width: parent.width - 24; y: 1; height: 1; color: t.hi }
             Column { id: body; x: 12; y: 10; width: parent.width - 24; spacing: 12 }
         }
     }
@@ -188,6 +182,7 @@ Item {
         }
         Item { id: slot; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: childrenRect.width; height: childrenRect.height }
     }
+    component Value: Text { color: t.mut; font { family: t.mono; pixelSize: 12 } }
     component Stepper: Row {
         id: st
         property int value: 0
@@ -200,7 +195,7 @@ Item {
         function bump(d) { var v = Math.max(from, Math.min(to, value + d)); if (v !== value) commit(v) }
         Rectangle { width: 24; height: 24; radius: 7; color: t.s2; Text { anchors.centerIn: parent; text: "−"; color: t.fg; font.pixelSize: 14 } MouseArea { anchors.fill: parent; onClicked: st.bump(-st.step) } }
         Rectangle {
-            width: 66; height: 24; radius: 7; color: t.dark ? "#121216" : "#f1f1f4"; border.color: t.line; border.width: 1
+            width: 66; height: 24; radius: 7; color: t.well; border.color: t.line; border.width: 1
             TextInput {
                 anchors.fill: parent; horizontalAlignment: TextInput.AlignHCenter; verticalAlignment: TextInput.AlignVCenter
                 text: st.value === 0 && st.zeroText ? st.zeroText : st.value
@@ -217,7 +212,7 @@ Item {
         property string text
         property string placeholder
         signal commit(string v)
-        height: 30; radius: 8; color: t.dark ? "#121216" : "#f1f1f4"; border.color: inp.activeFocus ? Qt.rgba(t.acc.r, t.acc.g, t.acc.b, .6) : t.line; border.width: 1
+        height: 30; radius: 8; color: t.well; border.color: inp.activeFocus ? Qt.rgba(t.acc.r, t.acc.g, t.acc.b, .6) : t.line; border.width: 1
         TextInput {
             id: inp; anchors { fill: parent; leftMargin: 10; rightMargin: 10 } verticalAlignment: TextInput.AlignVCenter
             text: fld.text; color: t.fg; clip: true; font { family: t.sans; pixelSize: 12 }

@@ -1,14 +1,9 @@
 import QtQuick
 import QtQuick.Window
-import QtQuick.Effects
+import "Highlight.js" as Hl
 
-// Cursor popup. Two ways to host it (chosen by Go):
-//  - layer-shell (PopupLayer.qml): this Window covers the whole output, is
-//    transparent, and any click outside the card closes it.
-//  - plain (PopupPlain.qml): the Window is just the card, placed by Go, and
-//    closes when it loses focus.
-// Go sets: popX, popY (card position in the window), popNotchX (-1 = none),
-// popBelow (notch on top edge), popFull (window covers the output).
+// Cursor popup, hosted by PopupLayer.qml (full-output overlay, click outside
+// closes) or PopupPlain.qml (just the card, closes on focus loss).
 Window {
     id: pw
     visible: false
@@ -27,65 +22,51 @@ Window {
     width: popFull ? Screen.width : cardW + shadowPad * 2
     height: popFull ? Screen.height : cardH + shadowPad * 2 + 8
 
-    // theme (same names as Main.qml so Kbd.qml works)
-    property bool dark: appTheme === "system" ? Qt.styleHints.colorScheme !== Qt.ColorScheme.Light : appTheme !== "light"
-    property color acc: appAccent
-    readonly property color s1: dark ? "#26262e" : "#ffffff"
-    readonly property color s2: dark ? "#2c2c35" : "#eeeef2"
-    readonly property color fg: dark ? "#ececf2" : "#17171c"
-    readonly property color mut: dark ? "#8b8b98" : "#55555f"
-    readonly property color hi: dark ? Qt.rgba(1,1,1,.08) : Qt.rgba(1,1,1,.9)
-    readonly property color glass: dark ? Qt.rgba(28/255, 28/255, 34/255, appDemoBackdrop ? .94 : .80) : Qt.rgba(1, 1, 1, .86)
+    Theme { id: theme; s2: dark ? "#2c2c35" : "#eeeef2" }
+    readonly property color glass: theme.dark ? Qt.rgba(28/255, 28/255, 34/255, appDemoBackdrop ? .96 : .95) : Qt.rgba(1, 1, 1, .97)
 
-    function send(cmd) { control.setData(control.index(0, 0), JSON.stringify(cmd), 0x0100) }
-    function kindColor(k) {
-        if (k === "url") return dark ? "#7cb7ff" : "#2563eb"
-        if (k === "code") return dark ? "#6ee7b7" : "#059669"
-        if (k === "color") return dark ? "#c4b5fd" : "#7c3aed"
-        if (k === "path") return dark ? "#fcd34d" : "#b45309"
-        return mut
-    }
-    function svg(name, c) {
-        var icons = {
-            text: '<path d="M4 6h16M4 12h10M4 18h13"/>',
-            url: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
-            code: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4"/>',
-            image: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
-            color: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="CUR"/>',
-            path: '<path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
-            search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>'
+    function handleKey(e) {
+        var ctl = e.modifiers & (Qt.ControlModifier | Qt.MetaModifier)
+        if (e.key === Qt.Key_Down || (e.key === Qt.Key_J && ctl)) plist.incrementCurrentIndex()
+        else if (e.key === Qt.Key_Up || (e.key === Qt.Key_K && ctl)) plist.decrementCurrentIndex()
+        else if (e.key === Qt.Key_F && ctl) { filter.forceActiveFocus(); filter.selectAll() }
+        else if (e.key === Qt.Key_Tab) theme.send({ op: "kind", kind: appKind === "pinned" ? "all" : "pinned" })
+        else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) theme.send({ op: e.modifiers & Qt.ShiftModifier ? "pastePlain" : "paste", row: plist.currentIndex })
+        else if (e.key === Qt.Key_Escape) { if (filter.text && appClearSearchOnEsc) filter.text = ""; else theme.send({ op: "close" }) }
+        else if (e.key >= Qt.Key_1 && e.key <= Qt.Key_9 && (filter.text === "" || e.modifiers & Qt.AltModifier)) {
+            var n = e.key - Qt.Key_1
+            if (n < plist.count) theme.send({ op: "paste", row: n })
         }
-        var col = "" + c
-        return "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="' + col +
-            '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (icons[name] || icons.text).replace(/CUR/g, col) + '</svg>')
+        else if (!Hl.typeInto(filter, e)) return
+        e.accepted = true
     }
 
     // Called by Go right after show(): reset and spring open.
     function opened() {
         filter.text = ""
         plist.currentIndex = 0
-        filter.forceActiveFocus()
+        keys.forceActiveFocus()
         openAnim.restart()
     }
     onVisibleChanged: if (visible) opened()
     property int openSerial: 0          // Go bumps this when asked to open while already open
     onOpenSerialChanged: opened()
-    onActiveChanged: if (!active && visible && !popFull) send({ op: "close" })
+    onActiveChanged: if (!active && visible && !popFull) theme.send({ op: "close" })
     property bool reportFrame: false
-    onFrameSwapped: if (reportFrame) { reportFrame = false; send({ op: "shown" }) }
+    onFrameSwapped: if (reportFrame) { reportFrame = false; theme.send({ op: "shown" }) }
 
     // Demo backdrop + fake cursor for screenshots without a compositor.
     Rectangle {
         visible: appDemoBackdrop && popFull
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0; color: dark ? "#1a1e2b" : "#cfd6e6" }
-            GradientStop { position: 1; color: dark ? "#0d0e12" : "#eef0f5" }
+            GradientStop { position: 0; color: theme.dark ? "#1a1e2b" : "#cfd6e6" }
+            GradientStop { position: 1; color: theme.dark ? "#0d0e12" : "#eef0f5" }
         }
     }
 
     // Click anywhere outside the card to close.
-    MouseArea { anchors.fill: parent; enabled: popFull; onClicked: send({ op: "close" }) }
+    MouseArea { anchors.fill: parent; enabled: popFull; onClicked: theme.send({ op: "close" }) }
 
     Item {
         id: cardWrap
@@ -95,29 +76,24 @@ Window {
         transformOrigin: popNotchX >= 0 ? (popBelow ? Item.Top : Item.Bottom) : Item.Center
         ParallelAnimation {
             id: openAnim
-            NumberAnimation { target: cardWrap; property: "opacity"; from: 0; to: 1; duration: 120 }
-            SpringAnimation { target: cardWrap; property: "scale"; from: 0.86; to: 1; spring: 6; damping: 0.36; epsilon: 0.002 }
-            NumberAnimation { target: cardWrap; property: "yOff"; from: popBelow ? -6 : 6; to: 0; duration: 260; easing.type: Easing.OutBack }
+            NumberAnimation { target: cardWrap; property: "opacity"; from: 0; to: 1; duration: 110; easing.type: Easing.OutQuad }
+            NumberAnimation { target: cardWrap; property: "yOff"; from: popBelow ? -8 : 8; to: 0; duration: 150; easing.type: Easing.OutCubic }
         }
         property real yOff: 0
         transform: Translate { y: cardWrap.yOff }
         MouseArea { anchors.fill: parent }   // swallow clicks on the card itself
+        Item { id: keys; focus: true; Keys.onPressed: (e) => pw.handleKey(e) }
 
-        Rectangle {
-            id: glassCard
-            anchors.fill: parent; radius: 16; color: glass
-            visible: false
+        Repeater {   // soft shadow from stacked translucent rounded rects: static, no shader
+            model: 11
+            Rectangle {
+                readonly property int g: (index + 1) * 2
+                x: -g; y: 4 - g; width: cardW + g * 2; height: cardH + g * 2
+                radius: 16 + g
+                color: Qt.rgba(0, 0, 0, theme.dark ? .05 : .02)
+            }
         }
-        MultiEffect {
-            source: glassCard; anchors.fill: glassCard
-            shadowEnabled: true; shadowColor: Qt.rgba(0, 0, 0, dark ? .55 : .22)
-            shadowBlur: 1.0; shadowVerticalOffset: 14; blurMax: 48
-        }
-        MultiEffect {
-            source: glassCard; anchors.fill: glassCard
-            shadowEnabled: true; shadowColor: Qt.rgba(0, 0, 0, dark ? .4 : .1)
-            shadowBlur: 0.3; shadowVerticalOffset: 3
-        }
+        Rectangle { anchors.fill: parent; radius: 16; color: glass }
         // notch, rotated square sharing the card colour
         Rectangle {
             visible: popNotchX >= 0
@@ -125,7 +101,7 @@ Window {
             color: glass
             x: popNotchX - 6
             y: popBelow ? -6 : parent.height - 6
-            border.color: dark ? Qt.rgba(1,1,1,.09) : Qt.rgba(0,0,0,.08); border.width: 1
+            border.color: theme.dark ? Qt.rgba(1,1,1,.09) : Qt.rgba(0,0,0,.08); border.width: 1
             Rectangle {   // hide the inner half of the border
                 color: glass
                 width: 12; height: 12; rotation: 0
@@ -134,34 +110,22 @@ Window {
         }
         Rectangle {
             anchors.fill: parent; radius: 16; color: "transparent"
-            border.color: dark ? Qt.rgba(1,1,1,.09) : Qt.rgba(0,0,0,.08); border.width: 1
-            Rectangle { x: 16; width: parent.width - 32; y: 1; height: 1; color: hi }
+            border.color: theme.dark ? Qt.rgba(1,1,1,.09) : Qt.rgba(0,0,0,.08); border.width: 1
         }
 
         // filter line
         Item {
             id: head
             x: 6; y: 6; width: parent.width - 12; height: 34
-            Image { id: sic; x: 10; anchors.verticalCenter: parent.verticalCenter; width: 15; height: 15; sourceSize: Qt.size(30, 30); source: svg("search", mut) }
+            Image { id: sic; x: 10; anchors.verticalCenter: parent.verticalCenter; width: 15; height: 15; sourceSize: Qt.size(30, 30); source: theme.svg("search", theme.mut) }
             TextInput {
                 id: filter
                 anchors { left: sic.right; leftMargin: 8; right: pinChip.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                color: fg; selectionColor: acc; font { family: "Inter"; pixelSize: 13 }
+                color: theme.fg; selectionColor: theme.acc; font { family: theme.sans; pixelSize: 13 }
                 clip: true
-                onTextChanged: send({ op: "filter", query: text })
-                Keys.onPressed: (e) => {
-                    if (e.key === Qt.Key_Down || (e.key === Qt.Key_J && e.modifiers & Qt.ControlModifier) ) { plist.incrementCurrentIndex(); e.accepted = true }
-                    else if (e.key === Qt.Key_Tab) { send({ op: "kind", kind: appKind === "pinned" ? "all" : "pinned" }); e.accepted = true }
-                    else if (e.key === Qt.Key_Up || (e.key === Qt.Key_K && e.modifiers & Qt.ControlModifier) ) { plist.decrementCurrentIndex(); e.accepted = true }
-                    else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { send({ op: e.modifiers & Qt.ShiftModifier ? "pastePlain" : "paste", row: plist.currentIndex }); e.accepted = true }
-                    else if (e.key === Qt.Key_Escape) { if (filter.text) filter.text = ""; else send({ op: "close" }); e.accepted = true }
-                    else if (e.key >= Qt.Key_1 && e.key <= Qt.Key_9 && (filter.text === "" || e.modifiers & Qt.AltModifier)) {
-                        var n = e.key - Qt.Key_1
-                        if (n < plist.count) send({ op: "paste", row: n })
-                        e.accepted = true
-                    }
-                }
-                Text { visible: !filter.text; text: appKind === "pinned" ? "Filter pinned clips" : "Type to filter"; color: mut; font: filter.font }
+                onTextChanged: theme.send({ op: "filter", query: text })
+                Keys.onPressed: (e) => pw.handleKey(e)
+                Text { visible: !filter.text; text: appKind === "pinned" ? "Filter pinned clips" : "Type to filter"; color: theme.mut; font: filter.font }
             }
             // Tab toggles "pinned only"; this chip shows the state and toggles on click
             Rectangle {
@@ -170,16 +134,16 @@ Window {
                 height: 22; radius: 7
                 width: pinRow.width + 14
                 readonly property bool on: appKind === "pinned"
-                color: on ? (dark ? Qt.rgba(1,1,1,.10) : Qt.rgba(0,0,0,.07)) : "transparent"
-                border.color: on ? Qt.rgba(acc.r, acc.g, acc.b, .55) : (dark ? Qt.rgba(1,1,1,.08) : Qt.rgba(0,0,0,.08)); border.width: 1
+                color: on ? (theme.dark ? Qt.rgba(1,1,1,.10) : Qt.rgba(0,0,0,.07)) : "transparent"
+                border.color: on ? Qt.rgba(theme.acc.r, theme.acc.g, theme.acc.b, .55) : (theme.dark ? Qt.rgba(1,1,1,.08) : Qt.rgba(0,0,0,.08)); border.width: 1
                 Row {
                     id: pinRow; anchors.centerIn: parent; spacing: 5
-                    Image { width: 11; height: 11; anchors.verticalCenter: parent.verticalCenter; sourceSize: Qt.size(22, 22); source: svg("pin", pinChip.on ? acc : mut) }
-                    Text { text: pinChip.on ? "Pinned" : "Tab"; color: pinChip.on ? fg : mut; font { family: "Inter"; pixelSize: 11; weight: Font.Medium } }
+                    Image { width: 11; height: 11; anchors.verticalCenter: parent.verticalCenter; sourceSize: Qt.size(22, 22); source: theme.svg("pin", pinChip.on ? theme.acc : theme.mut) }
+                    Text { text: pinChip.on ? "Pinned" : "Tab"; color: pinChip.on ? theme.fg : theme.mut; font { family: theme.sans; pixelSize: 11; weight: Font.Medium } }
                 }
-                MouseArea { anchors.fill: parent; onClicked: send({ op: "kind", kind: pinChip.on ? "all" : "pinned" }) }
+                MouseArea { anchors.fill: parent; onClicked: theme.send({ op: "kind", kind: pinChip.on ? "all" : "pinned" }) }
             }
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: dark ? Qt.rgba(1,1,1,.06) : Qt.rgba(0,0,0,.06) }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.dark ? Qt.rgba(1,1,1,.06) : Qt.rgba(0,0,0,.06) }
         }
 
         ListView {
@@ -194,38 +158,33 @@ Window {
                 property bool sel: ListView.isCurrentItem
                 Rectangle {
                     anchors.fill: parent; radius: 10
-                    color: sel ? (dark ? Qt.rgba(1,1,1,.07) : Qt.rgba(0,0,0,.045)) : "transparent"
+                    color: sel ? (theme.dark ? Qt.rgba(1,1,1,.07) : Qt.rgba(0,0,0,.045)) : "transparent"
                     border.width: sel ? 1 : 0
-                    border.color: Qt.rgba(acc.r, acc.g, acc.b, .5)
+                    border.color: Qt.rgba(theme.acc.r, theme.acc.g, theme.acc.b, .5)
                 }
-                Rectangle {
+                KindTile {
                     id: tile
                     x: 8; width: 26; height: 26; radius: 8; anchors.verticalCenter: parent.verticalCenter
-                    color: s2; visible: kind !== "image"
-                    Image { anchors.centerIn: parent; width: 14; height: 14; sourceSize: Qt.size(28, 28); source: svg(kind, kindColor(kind)) }
+                    th: theme; kind: model.kind; value: model.value; iconPx: 14
+                    color: theme.s2; visible: kind !== "image"
                 }
                 Image {
                     visible: kind === "image"
                     x: 8; width: 26; height: 26; anchors.verticalCenter: parent.verticalCenter
                     source: kind === "image" ? imageUrl : ""; sourceSize: Qt.size(52, 52); fillMode: Image.PreserveAspectCrop
                 }
-                Rectangle {
-                    id: sw; visible: kind === "color"; width: 11; height: 11; radius: 3
-                    anchors { left: tile.right; leftMargin: 10; verticalCenter: parent.verticalCenter }
-                    color: kind === "color" ? value : "transparent"; border.color: Qt.rgba(1,1,1,.25); border.width: 1
-                }
-                Text {
-                    anchors { left: sw.visible ? sw.right : tile.right; leftMargin: sw.visible ? 6 : 10; right: k.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                    text: title; color: fg; elide: Text.ElideRight; textFormat: Text.PlainText
-                    horizontalAlignment: rtl ? Text.AlignRight : Text.AlignLeft
-                    font.family: rtl ? "Noto Sans Arabic" : ((kind === "code" || kind === "path" || kind === "color") ? "JetBrains Mono" : "Inter")
-                    font.pixelSize: (kind === "code" || kind === "path" || kind === "color") ? 12 : 13
+                ClipTitle {
+                    anchors { left: tile.right; leftMargin: 10; right: k.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                    th: theme; kind: model.kind; title: model.title; rtl: model.rtl; query: filter.text; px: 13
                 }
                 Kbd { id: k; anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } label: number > 0 ? number : ""; lit: sel; opacity: number > 0 ? 1 : 0 }
                 MouseArea {
                     anchors.fill: parent; hoverEnabled: true
-                    onEntered: plist.currentIndex = index
-                    onClicked: send({ op: "paste", row: index })
+                    onEntered: if (appHoverSelect) plist.currentIndex = index
+                    onClicked: (m) => {
+                        if (kind === "url" && m.modifiers & Qt.ControlModifier && appOpenLinks) theme.send({ op: "openUrl", row: index })
+                        else theme.send({ op: "paste", row: index })
+                    }
                 }
             }
         }
@@ -233,7 +192,7 @@ Window {
             visible: plist.count === 0
             anchors.centerIn: plist
             text: filter.text ? "No matches" : "Nothing copied yet"
-            color: mut; font { family: "Inter"; pixelSize: 12 }
+            color: theme.mut; font { family: theme.sans; pixelSize: 12 }
         }
     }
 
@@ -247,6 +206,6 @@ Window {
 
     Timer {
         running: appScreenshot !== "" && pw.visible; interval: 900
-        onTriggered: pw.contentItem.grabToImage(function (r) { r.saveToFile(appScreenshot); send({ op: "shotDone" }) })
+        onTriggered: pw.contentItem.grabToImage(function (r) { r.saveToFile(appScreenshot); theme.send({ op: "shotDone" }) })
     }
 }
