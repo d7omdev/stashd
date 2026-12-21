@@ -38,6 +38,9 @@ Usage:
   stashd clear [all|images|text|unpinned]
   stashd pause | resume    stop/start recording history
   stashd import-clipse [--from PATH]
+  stashd popup [--time]    show the popup at the cursor (bind this to a key)
+  stashd show | toggle | hide   main window
+  stashd quit-ui           stop the resident window process
   stashd version
 `
 
@@ -77,6 +80,12 @@ func main() {
 		ipc.Notify(ipc.SocketPath())
 	case "pause", "resume":
 		err = state.SetPaused(cmd == "pause")
+	case "popup", "show", "toggle", "hide", "quit-ui":
+		r := cmd
+		if r == "quit-ui" {
+			r = "quit"
+		}
+		err = runUI(r, args)
 	case "import-clipse":
 		err = runImport(args)
 	case "version", "--version", "-v":

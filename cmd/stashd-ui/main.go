@@ -1,4 +1,8 @@
-// Command stashd-ui is the Stashd window (Qt Quick via miqt).
+// Command stashd-ui is the Stashd window and cursor popup (Qt Quick via miqt).
+//
+// Normally it runs resident and hidden (`stashd-ui --resident`, started by
+// `stashd popup` / `stashd show` or a systemd unit), so showing it only maps an
+// already-loaded window. Run without --resident it opens the main window once.
 package main
 
 import (
@@ -10,13 +14,17 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
+	"sync"
 	"time"
 
 	qt "github.com/mappu/miqt/qt6"
 	"github.com/mappu/miqt/qt6/mainthread"
 	"github.com/mappu/miqt/qt6/qml"
 
+	"github.com/d7omdev/stashd/internal/cursor"
 	"github.com/d7omdev/stashd/internal/ipc"
 	"github.com/d7omdev/stashd/internal/paste"
 	"github.com/d7omdev/stashd/internal/store"
@@ -49,31 +57,40 @@ var roleNames = map[int][]byte{
 }
 
 type app struct {
-	st     *store.Store
-	model  *qt.QAbstractListModel
-	ctx    *qml.QQmlContext
-	rows   []view.Row
-	filter view.Filter
-	cmds   paste.Commands
-	quit   func()
+	st         *store.Store
+	model      *qt.QAbstractListModel
+	ctx        *qml.QQmlContext
+	rows       []view.Row
+	filter     view.Filter
+	cmds       paste.Commands
+	resident   bool
+	window     *qt.QWindow
+	popup      *qt.QWindow
+	popupFull  bool
+	openSerial int
+
+	mu      sync.Mutex
+	waiters []chan string // UI-socket clients waiting for the first frame
 }
 
 func main() {
 	theme := flag.String("theme", envOr("STASHD_THEME", "dark"), "dark | light")
 	accent := flag.String("accent", envOr("STASHD_ACCENT", "#7c9cff"), "accent colour")
 	demo := flag.Bool("demo-backdrop", os.Getenv("STASHD_DEMO_BACKDROP") != "", "paint a backdrop (for screenshots without a compositor)")
-	shot := flag.String("screenshot", "", "save a PNG of the window after it renders, then exit")
+	shot := flag.String("screenshot", "", "save a PNG after it renders, then exit")
+	resident := flag.Bool("resident", false, "stay running hidden; show on requests over the UI socket")
+	popupAt := flag.String("popup-at", "", "show the popup at X,Y (global) on start, for testing")
 	flag.Parse()
 
 	qt.QGuiApplication_SetDesktopFileName("stashd")
 	qt.NewQGuiApplication(os.Args)
+	qt.QGuiApplication_SetQuitOnLastWindowClosed(!*resident)
 
 	st, err := store.Open(dbPath())
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "stashd-ui:", err)
-		os.Exit(1)
+		fatal(err)
 	}
-	a := &app{st: st, cmds: paste.Defaults(), quit: func() { qt.QCoreApplication_Exit() }}
+	a := &app{st: st, cmds: paste.Defaults(), resident: *resident}
 
 	a.model = qt.NewQAbstractListModel()
 	a.model.OnRowCount(func(parent *qt.QModelIndex) int { return len(a.rows) })
@@ -94,26 +111,221 @@ func main() {
 	a.ctx = engine.RootContext()
 	a.ctx.SetContextProperty("clips", a.model.QObject)
 	a.ctx.SetContextProperty("control", control.QObject)
-	a.ctx.SetContextProperty2("appTheme", qt.NewQVariant14(*theme))
-	a.ctx.SetContextProperty2("appAccent", qt.NewQVariant14(*accent))
-	a.ctx.SetContextProperty2("appDemoBackdrop", qt.NewQVariant8(*demo))
-	a.ctx.SetContextProperty2("appHoverSelect", qt.NewQVariant8(true))
-	a.ctx.SetContextProperty2("appScreenshot", qt.NewQVariant14(*shot))
+	a.setProp("appTheme", *theme)
+	a.setProp("appAccent", *accent)
+	a.setProp("appDemoBackdrop", *demo)
+	a.setProp("appHoverSelect", true)
+	a.setProp("appScreenshot", *shot)
+	a.setProp("appShowWindow", !*resident && *popupAt == "")
+	a.setPlacement(cursor.Placement{NotchX: -1, Below: true})
 	a.reload()
 
 	dir, err := qmlDir()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "stashd-ui:", err)
-		os.Exit(1)
+		fatal(err)
 	}
 	engine.Load(qt.QUrl_FromLocalFile(filepath.Join(dir, "Main.qml")))
-	if len(engine.RootObjects()) == 0 {
-		fmt.Fprintln(os.Stderr, "stashd-ui: QML failed to load")
-		os.Exit(1)
+	popupFile := "PopupPlain.qml"
+	if layerShellAvailable() {
+		popupFile = "PopupLayer.qml"
+		a.popupFull = true
 	}
+	engine.Load(qt.QUrl_FromLocalFile(filepath.Join(dir, popupFile)))
+	roots := engine.RootObjects()
+	if len(roots) < 2 {
+		fatal(fmt.Errorf("QML failed to load"))
+	}
+	a.window = qt.UnsafeNewQWindow(roots[0].UnsafePointer())
+	a.popup = qt.UnsafeNewQWindow(roots[1].UnsafePointer())
 
 	go a.watch()
+	if *resident {
+		if err := a.serveUI(); err != nil {
+			fatal(err)
+		}
+	}
+	if *popupAt != "" {
+		var x, y int
+		fmt.Sscanf(*popupAt, "%d,%d", &x, &y)
+		a.showPopup(cursor.Point{X: x, Y: y, Source: cursor.Exact})
+	}
 	qt.QGuiApplication_Exec()
+}
+
+func fatal(err error) {
+	fmt.Fprintln(os.Stderr, "stashd-ui:", err)
+	os.Exit(1)
+}
+
+func (a *app) setProp(name string, v any) {
+	switch t := v.(type) {
+	case string:
+		a.ctx.SetContextProperty2(name, qt.NewQVariant14(t))
+	case bool:
+		a.ctx.SetContextProperty2(name, qt.NewQVariant8(t))
+	case int:
+		a.ctx.SetContextProperty2(name, qt.NewQVariant4(t))
+	}
+}
+
+func (a *app) setPlacement(p cursor.Placement) {
+	a.setProp("popX", p.X)
+	a.setProp("popY", p.Y)
+	a.setProp("popNotchX", p.NotchX)
+	a.setProp("popBelow", p.Below)
+}
+
+// layerShellAvailable: Wayland, not GNOME (no layer-shell), and the QML module is installed.
+func layerShellAvailable() bool {
+	if os.Getenv("STASHD_NO_LAYER_SHELL") != "" || os.Getenv("WAYLAND_DISPLAY") == "" {
+		return false
+	}
+	if strings.Contains(strings.ToLower(os.Getenv("XDG_CURRENT_DESKTOP")), "gnome") {
+		return false
+	}
+	dirs := []string{"/usr/lib/qt6/qml", "/usr/lib64/qt6/qml", "/usr/lib/x86_64-linux-gnu/qt6/qml", "/usr/lib/aarch64-linux-gnu/qt6/qml"}
+	if extra := os.Getenv("QML_IMPORT_PATH"); extra != "" {
+		dirs = append(strings.Split(extra, ":"), dirs...)
+	}
+	for _, d := range dirs {
+		if _, err := os.Stat(filepath.Join(d, "org", "kde", "layershell", "qmldir")); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// screenFor picks the QScreen for a point: by monitor name, then by geometry, then primary.
+func screenFor(p cursor.Point) (*qt.QScreen, cursor.Rect) {
+	screens := qt.QGuiApplication_Screens()
+	rect := func(s *qt.QScreen) cursor.Rect {
+		g := s.Geometry()
+		return cursor.Rect{X: g.X(), Y: g.Y(), W: g.Width(), H: g.Height()}
+	}
+	if p.Monitor != "" {
+		for _, s := range screens {
+			if s.Name() == p.Monitor {
+				return s, rect(s)
+			}
+		}
+	}
+	if p.Source != cursor.Center {
+		for _, s := range screens {
+			r := rect(s)
+			if p.X >= r.X && p.X < r.X+r.W && p.Y >= r.Y && p.Y < r.Y+r.H {
+				return s, r
+			}
+		}
+	}
+	s := qt.QGuiApplication_PrimaryScreen()
+	return s, rect(s)
+}
+
+func (a *app) popupHeight() int {
+	n := len(a.rows)
+	if n < 1 {
+		n = 1
+	}
+	if n > 7 {
+		n = 7
+	}
+	return 6 + 34 + 5 + n*38 + 6
+}
+
+// showPopup places and maps the popup. Must run on the Qt thread.
+func (a *app) showPopup(p cursor.Point) {
+	if a.window.IsVisible() {
+		a.window.Hide()
+	}
+	a.filter = view.Filter{}
+	a.reload()
+	scr, r := screenFor(p)
+	pl := cursor.Place(p, r, 316, a.popupHeight())
+	a.setPlacement(pl)
+	a.popup.SetScreen(scr)
+	if !a.popupFull {
+		// Plain window: it is the card plus shadow padding; move it so the card lands on pl.
+		const pad = 26
+		gx, gy := r.X+pl.X-pad, r.Y+pl.Y-pad
+		if pl.Below {
+			gy -= 8
+		}
+		a.popup.SetPosition(qt.NewQPoint2(gx, gy))
+		defer hyprMove(gx, gy)
+	}
+	if a.popupFull {
+		a.popup.QObject.SetProperty("wantKeyboard", qt.NewQVariant8(true))
+	}
+	if a.popup.IsVisible() { // pressed the shortcut again: reset filter and selection
+		a.openSerial++
+		a.popup.QObject.SetProperty("openSerial", qt.NewQVariant4(a.openSerial))
+	}
+	a.popup.QObject.SetProperty("reportFrame", qt.NewQVariant8(true))
+	a.popup.Show()
+	a.popup.RequestActivate()
+}
+
+func (a *app) showWindow() {
+	a.hidePopup(nil)
+	a.filter = view.Filter{}
+	a.reload()
+	a.window.QObject.SetProperty("reportFrame", qt.NewQVariant8(true))
+	a.window.Show()
+	a.window.RequestActivate()
+}
+
+// hyprMove places the plain popup on Hyprland, where clients can't position themselves.
+func hyprMove(x, y int) {
+	if os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") == "" {
+		return
+	}
+	go func() {
+		time.Sleep(30 * time.Millisecond)
+		sel := fmt.Sprintf("pid:%d", os.Getpid())
+		_ = exec.Command("hyprctl", "--batch",
+			fmt.Sprintf("dispatch setfloating %s ; dispatch pin %s ; dispatch movewindowpixel exact %d %d,%s", sel, sel, x, y, sel)).Run()
+	}()
+}
+
+// dismiss hides everything (resident) or quits.
+func (a *app) dismiss() {
+	if !a.resident {
+		qt.QCoreApplication_Exit()
+		return
+	}
+	a.hidePopup(nil)
+	a.window.Hide()
+}
+
+// hidePopup releases the keyboard, waits until the compositor has that commit,
+// then unmaps and calls done (on the Qt thread). Unmapping a layer surface that
+// still asks for exclusive keyboard leaves focus stuck on it (seen on sway), so the
+// app underneath never gets keys back and the paste is lost.
+func (a *app) hidePopup(done func()) {
+	if !a.popup.IsVisible() {
+		if done != nil {
+			done()
+		}
+		return
+	}
+	if !a.popupFull {
+		a.popup.Hide()
+		if done != nil {
+			done()
+		}
+		return
+	}
+	a.popup.QObject.SetProperty("wantKeyboard", qt.NewQVariant8(false))
+	a.popup.RequestUpdate() // the interactivity change rides on the next surface commit
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		mainthread.Wait(func() {
+			a.popup.Hide()
+			if done != nil {
+				done()
+			}
+		})
+	}()
 }
 
 func (a *app) data(idx *qt.QModelIndex, role int) *qt.QVariant {
@@ -207,33 +419,129 @@ func (a *app) command(raw string) {
 			a.reload()
 		}
 	case "paste", "pastePlain":
-		if r, ok := row(); ok {
-			img := ""
-			if r.Clip.FilePath != "null" && c.Op == "paste" {
-				img = r.Clip.FilePath
-			}
-			text := r.Clip.Value
-			if c.Op == "pastePlain" {
-				text = paste.Transform("trim", text)
-			}
-			if err := a.cmds.Copy(text, img); err != nil {
-				fmt.Fprintln(os.Stderr, "stashd-ui: copy:", err)
+		r, ok := row()
+		if !ok {
+			return
+		}
+		img := ""
+		if r.Clip.FilePath != "null" && c.Op == "paste" {
+			img = r.Clip.FilePath
+		}
+		text := r.Clip.Value
+		if c.Op == "pastePlain" {
+			text = paste.Transform("trim", text)
+		}
+		if err := a.cmds.Copy(text, img); err != nil {
+			fmt.Fprintln(os.Stderr, "stashd-ui: copy:", err)
+			return
+		}
+		// Unmap first so focus returns to the previous app, then type Ctrl+V off
+		// the Qt thread. Non-resident runs quit once it has been delivered.
+		a.window.Hide()
+		a.hidePopup(func() {
+			go func() {
+				if err := a.cmds.SimulatePaste(); err != nil {
+					fmt.Fprintln(os.Stderr, "stashd-ui: paste:", err)
+				}
+				if !a.resident {
+					time.Sleep(100 * time.Millisecond)
+					mainthread.Wait(func() { qt.QCoreApplication_Exit() })
+				}
+			}()
+		})
+	case "shown":
+		a.mu.Lock()
+		for _, w := range a.waiters {
+			w <- "shown"
+		}
+		a.waiters = nil
+		a.mu.Unlock()
+	case "close":
+		a.dismiss()
+	case "shotDone":
+		qt.QCoreApplication_Exit()
+	}
+}
+
+// UISocketPath is where `stashd popup` / `stashd show` reach the resident UI.
+func UISocketPath() string {
+	return strings.TrimSuffix(ipc.SocketPath(), ".sock") + "-ui.sock"
+}
+
+// serveUI answers one-line requests: popup | show | toggle | hide | quit.
+// The reply ("shown") is sent after the first frame is on screen.
+func (a *app) serveUI() error {
+	path := UISocketPath()
+	if c, err := net.DialTimeout("unix", path, 200*time.Millisecond); err == nil {
+		c.Close()
+		return fmt.Errorf("stashd-ui is already running (%s)", path)
+	}
+	os.Remove(path)
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return err
+	}
+	os.Chmod(path, 0o600)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
 				return
 			}
-			// Hide first so focus returns to the previous app, then type Ctrl+V off the
-			// Qt thread and quit once it has been delivered.
-			for _, w := range qt.QGuiApplication_TopLevelWindows() {
-				w.Hide()
-			}
-			go func() {
-				_ = a.cmds.SimulatePaste()
-				time.Sleep(100 * time.Millisecond)
-				mainthread.Wait(a.quit)
-			}()
+			go a.handleUI(c)
 		}
-	case "close", "shotDone":
-		a.quit()
+	}()
+	return nil
+}
+
+func (a *app) handleUI(c net.Conn) {
+	defer c.Close()
+	line, err := bufio.NewReader(c).ReadString('\n')
+	if err != nil && line == "" {
+		return
 	}
+	req := strings.TrimSpace(line)
+	wait := make(chan string, 1)
+	needFrame := false
+	switch req {
+	case "popup":
+		p := cursor.Locate() // off the Qt thread: may run hyprctl
+		needFrame = true
+		a.mu.Lock()
+		a.waiters = append(a.waiters, wait)
+		a.mu.Unlock()
+		mainthread.Wait(func() { a.showPopup(p) })
+	case "show", "toggle":
+		visible := mainthread.Wait2(func() bool { return a.window.IsVisible() })
+		if req == "toggle" && visible {
+			mainthread.Wait(a.dismiss)
+			break
+		}
+		needFrame = true
+		a.mu.Lock()
+		a.waiters = append(a.waiters, wait)
+		a.mu.Unlock()
+		mainthread.Wait(a.showWindow)
+	case "hide":
+		mainthread.Wait(a.dismiss)
+	case "quit":
+		fmt.Fprintln(c, "bye")
+		mainthread.Wait(func() { qt.QCoreApplication_Exit() })
+		return
+	default:
+		fmt.Fprintln(c, "error: unknown request")
+		return
+	}
+	if needFrame {
+		select {
+		case r := <-wait:
+			fmt.Fprintln(c, r)
+		case <-time.After(3 * time.Second):
+			fmt.Fprintln(c, "timeout")
+		}
+		return
+	}
+	fmt.Fprintln(c, "ok")
 }
 
 // watch subscribes to the daemon and reloads on every change.
@@ -269,7 +577,7 @@ func qmlDir() (string, error) {
 	exe, _ := os.Executable()
 	stamp := "x"
 	if fi, err := os.Stat(exe); err == nil {
-		stamp = fmt.Sprintf("%x", fi.ModTime().UnixNano())
+		stamp = fmt.Sprintf("%x-%x", fi.ModTime().UnixNano(), fi.Size())
 	}
 	dir := filepath.Join(base, "stashd-qml-"+stamp)
 	if _, err := os.Stat(filepath.Join(dir, "Main.qml")); err == nil {

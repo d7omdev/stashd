@@ -9,7 +9,7 @@ import QtQuick.Effects
 Window {
     id: win
     width: 468; height: 716
-    visible: true
+    visible: appShowWindow
     flags: Qt.FramelessWindowHint | Qt.Window
     color: "transparent"
     title: "Stashd"
@@ -360,9 +360,14 @@ Window {
 
     // --screenshot PATH: render, save the window (with alpha) and exit.
     Timer {
-        running: appScreenshot !== ""; interval: 1200
+        running: appScreenshot !== "" && win.visible; interval: 1200
         onTriggered: win.contentItem.grabToImage(function (r) { r.saveToFile(appScreenshot); send({ op: "shotDone" }) })
     }
+
+    // Resident mode: Go shows/hides this window; reset and replay the open spring.
+    onVisibleChanged: if (visible) { search.text = ""; list.currentIndex = 0; search.forceActiveFocus(); openAnim.restart() }
+    property bool reportFrame: false
+    onFrameSwapped: if (reportFrame) { reportFrame = false; send({ op: "shown" }) }
 
     // Lets Go push simple state into QML.
     Connections {
