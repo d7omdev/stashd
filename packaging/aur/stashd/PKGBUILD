@@ -6,13 +6,15 @@ pkgdesc="Fast native clipboard manager with a popup at the cursor (formerly clip
 arch=('x86_64' 'aarch64')
 url="https://github.com/d7omdev/stashd"
 license=('MIT')
-depends=('qt6-base' 'qt6-declarative' 'layer-shell-qt' 'wl-clipboard' 'libx11' 'libxfixes')
-optdepends=('wtype: paste into the app on Wayland'
+depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'layer-shell-qt' 'wl-clipboard' 'libx11' 'libxfixes' 'hicolor-icon-theme')
+optdepends=('ttf-inter: the interface font'
+            'wtype: paste into the app on Wayland'
             'xdotool: paste into the app on X11'
             'xclip: copy on X11'
             'ttf-jetbrains-mono: monospace font for code and paths'
             'noto-fonts: Arabic font')
 makedepends=('go' 'git' 'just')
+options=('!debug')
 provides=('clipse-gui')
 conflicts=('clipse-gui')
 replaces=('clipse-gui')

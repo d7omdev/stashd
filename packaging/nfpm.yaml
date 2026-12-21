@@ -23,6 +23,7 @@ overrides:
     depends:
       - libqt6quick6
       - libqt6qml6
+      - libqt6svg6
       - qml6-module-qtquick
       - qml6-module-qtquick-window
       - qml6-module-qtquick-effects
@@ -33,11 +34,13 @@ overrides:
       - wtype
       - xdotool
       - xclip
+      - fonts-inter
       - fonts-jetbrains-mono
       - fonts-noto-core
   rpm:
     depends:
       - qt6-qtdeclarative
+      - qt6-qtsvg
       - qt6-qtwayland
       - layer-shell-qt
       - wl-clipboard
