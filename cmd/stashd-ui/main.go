@@ -27,6 +27,7 @@ import (
 	"github.com/d7omdev/stashd/internal/cursor"
 	"github.com/d7omdev/stashd/internal/ipc"
 	"github.com/d7omdev/stashd/internal/paste"
+	"github.com/d7omdev/stashd/internal/settings"
 	"github.com/d7omdev/stashd/internal/store"
 	"github.com/d7omdev/stashd/internal/view"
 )
@@ -74,8 +75,12 @@ type app struct {
 }
 
 func main() {
-	theme := flag.String("theme", envOr("STASHD_THEME", "dark"), "dark | light")
-	accent := flag.String("accent", envOr("STASHD_ACCENT", "#7c9cff"), "accent colour")
+	prefs, err := settings.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "stashd-ui: settings:", err, "(using defaults)")
+	}
+	theme := flag.String("theme", envOr("STASHD_THEME", prefs.Theme), "system | dark | light")
+	accent := flag.String("accent", envOr("STASHD_ACCENT", prefs.AccentColor), "accent colour")
 	demo := flag.Bool("demo-backdrop", os.Getenv("STASHD_DEMO_BACKDROP") != "", "paint a backdrop (for screenshots without a compositor)")
 	shot := flag.String("screenshot", "", "save a PNG after it renders, then exit")
 	resident := flag.Bool("resident", false, "stay running hidden; show on requests over the UI socket")
@@ -90,7 +95,7 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	a := &app{st: st, cmds: paste.Defaults(), resident: *resident}
+	a := &app{st: st, cmds: commandsFrom(prefs), resident: *resident}
 
 	a.model = qt.NewQAbstractListModel()
 	a.model.OnRowCount(func(parent *qt.QModelIndex) int { return len(a.rows) })
@@ -114,7 +119,7 @@ func main() {
 	a.setProp("appTheme", *theme)
 	a.setProp("appAccent", *accent)
 	a.setProp("appDemoBackdrop", *demo)
-	a.setProp("appHoverSelect", true)
+	a.setProp("appHoverSelect", prefs.HoverToSelect)
 	a.setProp("appScreenshot", *shot)
 	a.setProp("appShowWindow", !*resident && *popupAt == "")
 	a.setPlacement(cursor.Placement{NotchX: -1, Below: true})
@@ -616,4 +621,14 @@ func envOr(k, def string) string {
 		return v
 	}
 	return def
+}
+
+func commandsFrom(p settings.Settings) paste.Commands {
+	return paste.Commands{
+		CopyToolCmd:               p.CopyToolCmd,
+		X11CopyToolCmd:            p.X11CopyToolCmd,
+		PasteSimulationCmdWayland: p.PasteSimulationCmdWayland,
+		PasteSimulationCmdX11:     p.PasteSimulationCmdX11,
+		PasteSimulationDelayMs:    p.PasteSimulationDelayMs,
+	}
 }

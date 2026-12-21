@@ -27,6 +27,7 @@ type Input struct {
 	SourceApp      string   // focused app class or window title
 	Paused         bool
 	IgnoreApps     []string // case-insensitive substrings
+	KeepSensitive  bool     // user turned off "skip password-manager copies"
 }
 
 // Check returns why the change must be skipped, or Allowed.
@@ -34,12 +35,14 @@ func Check(in Input) Reason {
 	if in.Paused {
 		return Paused
 	}
-	if in.ClipboardState == "sensitive" {
-		return Sensitive
-	}
-	for _, m := range in.MimeTypes {
-		if strings.EqualFold(strings.TrimSpace(m), PasswordManagerHint) {
+	if !in.KeepSensitive {
+		if in.ClipboardState == "sensitive" {
 			return Sensitive
+		}
+		for _, m := range in.MimeTypes {
+			if strings.EqualFold(strings.TrimSpace(m), PasswordManagerHint) {
+				return Sensitive
+			}
 		}
 	}
 	if app := strings.ToLower(strings.TrimSpace(in.SourceApp)); app != "" {

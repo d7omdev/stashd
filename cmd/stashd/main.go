@@ -21,6 +21,7 @@ import (
 	"github.com/d7omdev/stashd/internal/importer"
 	"github.com/d7omdev/stashd/internal/ipc"
 	"github.com/d7omdev/stashd/internal/privacy"
+	"github.com/d7omdev/stashd/internal/settings"
 	"github.com/d7omdev/stashd/internal/source"
 	"github.com/d7omdev/stashd/internal/state"
 	"github.com/d7omdev/stashd/internal/store"
@@ -149,7 +150,9 @@ func runStore() error {
 	defer s.Close()
 	app := source.App()
 	st, _ := state.Load()
+	prefs, _ := settings.Load()
 	reason := privacy.Check(privacy.Input{
+		KeepSensitive:  !prefs.SkipPasswordManagers,
 		ClipboardState: os.Getenv("CLIPBOARD_STATE"),
 		MimeTypes:      privacy.WaylandMimeTypes(),
 		SourceApp:      app,
@@ -212,6 +215,7 @@ func runList(args []string) error {
 func runImport(args []string) error {
 	fs := flag.NewFlagSet("import-clipse", flag.ContinueOnError)
 	from := fs.String("from", "", "clipse clipboard_history.json (default: clipse's configured path)")
+	guiFrom := fs.String("settings-from", settings.ClipseGUIPath(), "clipse-gui settings.ini to import (skipped if missing)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -230,6 +234,9 @@ func runImport(args []string) error {
 		}
 		fmt.Printf("imported %d of %d clips (%d pinned, %d images, %d images missing) from %s\n",
 			res.Imported, res.Found, res.Pinned, res.Images, res.MissingImages, path)
+		if err := importGUISettings(*guiFrom); err != nil {
+			fmt.Fprintln(os.Stderr, "clipse-gui settings:", err)
+		}
 		ipc.Notify(ipc.SocketPath())
 		return nil
 	})
@@ -327,5 +334,27 @@ func startWaylandWatchers(ctx context.Context) error {
 			}
 		}(typ)
 	}
+	return nil
+}
+
+// importGUISettings copies clipse-gui's settings.ini into settings.json once.
+// An existing settings.json is never overwritten.
+func importGUISettings(path string) error {
+	if _, err := os.Stat(path); err != nil {
+		return nil // no clipse-gui settings, nothing to do
+	}
+	if _, err := os.Stat(settings.Path()); err == nil {
+		fmt.Println("clipse-gui settings: kept your existing", settings.Path())
+		return nil
+	}
+	s := settings.Defaults()
+	took, err := settings.ImportClipseGUI(path, &s)
+	if err != nil {
+		return err
+	}
+	if err := settings.Save(s); err != nil {
+		return err
+	}
+	fmt.Printf("imported %d clipse-gui settings from %s\n", len(took), path)
 	return nil
 }

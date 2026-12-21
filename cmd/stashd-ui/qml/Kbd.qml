@@ -8,7 +8,7 @@ Rectangle {
     property var label: ""
     property bool lit: false
     property bool small: false
-    readonly property bool dark: appTheme !== "light"
+    readonly property bool dark: appTheme === "system" ? Qt.styleHints.colorScheme !== Qt.ColorScheme.Light : appTheme !== "light"
     readonly property color acc: appAccent
     implicitWidth: Math.max(small ? 20 : 22, t.implicitWidth + 10)
     implicitHeight: small ? 20 : 22

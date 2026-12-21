@@ -15,7 +15,7 @@ Window {
     title: "Stashd"
 
     // ---------- theme ----------
-    property bool dark: appTheme === "light" ? false : true
+    property bool dark: appTheme === "system" ? Qt.styleHints.colorScheme !== Qt.ColorScheme.Light : appTheme !== "light"
     property color acc: appAccent
     readonly property color s0: dark ? "#121216" : "#f6f6f8"
     readonly property color s1: dark ? "#1a1a20" : "#ffffff"

@@ -23,3 +23,18 @@ func TestCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestKeepSensitiveWhenUserTurnsFilterOff(t *testing.T) {
+	in := Input{MimeTypes: []string{"text/plain", PasswordManagerHint}}
+	if Check(in) != Sensitive {
+		t.Fatal("password-manager copy must be skipped by default")
+	}
+	in.KeepSensitive = true
+	if Check(in) != Allowed {
+		t.Fatal("filter off should keep it")
+	}
+	in.Paused = true
+	if Check(in) != Paused {
+		t.Fatal("pause still wins")
+	}
+}

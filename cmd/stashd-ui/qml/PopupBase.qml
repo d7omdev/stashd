@@ -28,7 +28,7 @@ Window {
     height: popFull ? Screen.height : cardH + shadowPad * 2 + 8
 
     // theme (same names as Main.qml so Kbd.qml works)
-    property bool dark: appTheme !== "light"
+    property bool dark: appTheme === "system" ? Qt.styleHints.colorScheme !== Qt.ColorScheme.Light : appTheme !== "light"
     property color acc: appAccent
     readonly property color s1: dark ? "#26262e" : "#ffffff"
     readonly property color s2: dark ? "#2c2c35" : "#eeeef2"
