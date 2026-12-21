@@ -94,6 +94,7 @@ func main() {
 	flag.Parse()
 
 	qt.QGuiApplication_SetDesktopFileName("stashd")
+	preferWayland()
 	qt.NewQGuiApplication(os.Args)
 	qt.QGuiApplication_SetQuitOnLastWindowClosed(!*resident)
 
@@ -195,6 +196,11 @@ func (a *app) setPlacement(p cursor.Placement) {
 // layerShellAvailable: Wayland, not GNOME (no layer-shell), and the QML module is installed.
 func layerShellAvailable() bool {
 	if os.Getenv("STASHD_NO_LAYER_SHELL") != "" || os.Getenv("WAYLAND_DISPLAY") == "" {
+		return false
+	}
+	// Layer-shell only exists on Qt's wayland platform. Under XWayland (xcb) the
+	// full-output popup host turns into a screen-sized ordinary window.
+	if qt.QGuiApplication_PlatformName() != "wayland" {
 		return false
 	}
 	if strings.Contains(strings.ToLower(os.Getenv("XDG_CURRENT_DESKTOP")), "gnome") {
@@ -821,4 +827,21 @@ func (a *app) publishPreview(row int, flash string) {
 		"flash": flash, "nonce": time.Now().UnixNano(), // re-publish even when nothing else changed
 	})
 	a.setProp("appPreviewJson", string(b))
+}
+
+// preferWayland runs the UI natively on Wayland even when the session exports
+// QT_QPA_PLATFORM=xcb (common on Hyprland for older Qt apps): the cursor popup
+// needs layer-shell, which XWayland cannot provide. xcb stays as the fallback.
+// STASHD_QT_PLATFORM forces a platform; STASHD_NO_LAYER_SHELL keeps the session's.
+func preferWayland() {
+	if p := os.Getenv("STASHD_QT_PLATFORM"); p != "" {
+		os.Setenv("QT_QPA_PLATFORM", p)
+		return
+	}
+	if os.Getenv("WAYLAND_DISPLAY") == "" || os.Getenv("STASHD_NO_LAYER_SHELL") != "" {
+		return
+	}
+	if p := strings.ToLower(os.Getenv("QT_QPA_PLATFORM")); p == "" || strings.HasPrefix(p, "xcb") {
+		os.Setenv("QT_QPA_PLATFORM", "wayland;xcb")
+	}
 }
