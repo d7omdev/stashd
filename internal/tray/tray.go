@@ -180,11 +180,22 @@ func (t *Tray) Refresh() {
 	t.syncPause(t.act.Paused())
 }
 
-// Icon draws the tray icon: a rounded square in the accent, with two
-// "stacked clip" bars. 64 px PNG, generated so it follows the accent.
+// Icon draws the tray icon: a rounded square in the accent holding a white
+// clipboard with a silver clip. 64 px PNG, supersampled and generated so it
+// follows the accent.
 func Icon(accent color.RGBA) []byte {
-	const n = 64
-	img := image.NewRGBA(image.Rect(0, 0, n, n))
+	const n, ss = 64, 4
+	white := color.RGBA{255, 255, 255, 255}
+	silver := color.RGBA{214, 220, 240, 255}
+	shapes := []struct {
+		x0, y0, x1, y1, r int
+		c                 color.RGBA
+	}{ // front to back
+		{23, 9, 41, 19, 4, silver},
+		{21, 7, 43, 21, 6, accent}, // gap that separates the clip from the board
+		{15, 14, 49, 56, 5, white},
+		{4, 4, 60, 60, 14, accent},
+	}
 	inRounded := func(x, y, x0, y0, x1, y1, r int) bool {
 		if x < x0 || x >= x1 || y < y0 || y >= y1 {
 			return false
@@ -203,23 +214,29 @@ func Icon(accent color.RGBA) []byte {
 		dx, dy := x-cx, y-cy
 		return dx*dx+dy*dy <= r*r
 	}
-	white := color.RGBA{255, 255, 255, 255}
-	soft := color.RGBA{255, 255, 255, 150}
+	img := image.NewRGBA(image.Rect(0, 0, n, n))
 	for y := 0; y < n; y++ {
 		for x := 0; x < n; x++ {
-			switch {
-			case inRounded(x, y, 18, 18, 46, 26, 3):
-				img.Set(x, y, soft) // back clip
-			case inRounded(x, y, 14, 30, 50, 48, 4):
-				img.Set(x, y, white) // front clip
-			case inRounded(x, y, 4, 4, 60, 60, 14):
-				img.Set(x, y, accent)
+			var r, g, b, covered int
+			for sy := 0; sy < ss; sy++ {
+				for sx := 0; sx < ss; sx++ {
+					px, py := x*ss+sx, y*ss+sy
+					for _, sh := range shapes {
+						if inRounded(px, py, sh.x0*ss, sh.y0*ss, sh.x1*ss, sh.y1*ss, sh.r*ss) {
+							r, g, b, covered = r+int(sh.c.R), g+int(sh.c.G), b+int(sh.c.B), covered+1
+							break
+						}
+					}
+				}
+			}
+			if covered > 0 {
+				img.SetRGBA(x, y, color.RGBA{uint8(r / covered), uint8(g / covered), uint8(b / covered), uint8(covered * 255 / (ss * ss))})
 			}
 		}
 	}
-	var b bytes.Buffer
-	_ = png.Encode(&b, img)
-	return b.Bytes()
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	return buf.Bytes()
 }
 
 // ParseHex turns "#7c9cff" into a colour (falls back to Stashd blue).
