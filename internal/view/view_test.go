@@ -13,16 +13,16 @@ func TestBuildGroupsFiltersNumbers(t *testing.T) {
 	clips := []store.Clip{
 		{Value: "today text", Kind: kind.Text, SourceApp: "Kitty", CreatedAt: now.Add(-2 * time.Minute)},
 		{Value: "https://x.dev", Kind: kind.URL, CreatedAt: now.Add(-3 * time.Hour)},
-		{Value: "pinned ssh", Kind: kind.Code, Pinned: true, CreatedAt: now.Add(-30 * 24 * time.Hour)},
 		{Value: "line1\nline2\n", Kind: kind.Text, CreatedAt: now.Add(-25 * time.Hour)},
 		{Value: "📷 a.png", FilePath: "/i/a.png", Kind: kind.Image, CreatedAt: now.Add(-50 * time.Hour)},
+		{Value: "pinned ssh", Kind: kind.Code, Pinned: true, CreatedAt: now.Add(-30 * 24 * time.Hour)},
 	}
 	rows := Build(clips, Filter{}, now)
 	groups := []string{}
 	for _, r := range rows {
 		groups = append(groups, r.Group)
 	}
-	want := []string{"Pinned", "Today", "Today", "Yesterday", "Earlier"}
+	want := []string{"Today", "Today", "Yesterday", "Earlier", "Earlier"}
 	for i := range want {
 		if groups[i] != want[i] {
 			t.Fatalf("groups %v", groups)
@@ -31,11 +31,11 @@ func TestBuildGroupsFiltersNumbers(t *testing.T) {
 	if rows[0].Number != 1 || rows[4].Number != 5 {
 		t.Fatal("numbers")
 	}
-	if rows[1].Meta != "Kitty · 2m" || rows[3].Meta != "Sun · 2 lines" && rows[3].Meta != "Sat · 2 lines" {
-		t.Fatalf("meta %q / %q", rows[1].Meta, rows[3].Meta)
+	if rows[0].Meta != "Kitty · 2m" || rows[2].Meta != "Sun · 2 lines" && rows[2].Meta != "Sat · 2 lines" {
+		t.Fatalf("meta %q / %q", rows[0].Meta, rows[2].Meta)
 	}
-	if rows[4].ImageURL != "file:///i/a.png" || rows[4].Title != "Image" {
-		t.Fatalf("image row %+v", rows[4])
+	if rows[3].ImageURL != "file:///i/a.png" || rows[3].Title != "Image" {
+		t.Fatalf("image row %+v", rows[3])
 	}
 	if got := Build(clips, Filter{Kind: "url"}, now); len(got) != 1 {
 		t.Fatalf("kind filter: %d", len(got))
@@ -83,5 +83,13 @@ func TestPinnedOnlyFilter(t *testing.T) {
 	}
 	if rows := Build(clips, Filter{}, now); len(rows) != 3 {
 		t.Fatalf("all: %d", len(rows))
+	}
+}
+
+func TestImageURLIsEscaped(t *testing.T) {
+	now := time.Now()
+	rows := Build([]store.Clip{{Kind: kind.Image, FilePath: "/tmp/my pics/a#1.png", CreatedAt: now}}, Filter{}, now)
+	if got := rows[0].ImageURL; got != "file:///tmp/my%20pics/a%231.png" {
+		t.Fatalf("image url %q", got)
 	}
 }

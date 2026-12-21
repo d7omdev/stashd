@@ -5,6 +5,7 @@ package view
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -17,7 +18,7 @@ type Row struct {
 	Clip     store.Clip
 	Title    string // first meaningful line, trimmed for one-line display
 	Meta     string // "Kitty · 2m" (+ " · 3 lines")
-	Group    string // Pinned | Today | Yesterday | Earlier
+	Group    string // Today | Yesterday | Earlier
 	RTL      bool
 	Number   int // 1..9 shortcut, 0 = none
 	ImageURL string
@@ -29,10 +30,10 @@ type Filter struct {
 	Kind  string
 }
 
-// Build produces display rows: pinned first, then by recency in day groups.
+// Build produces display rows: by recency in day groups (pins stay in place).
 func Build(clips []store.Clip, f Filter, now time.Time) []Row {
 	q := strings.ToLower(strings.TrimSpace(f.Query))
-	var pinned, rest []Row
+	var rows []Row
 	for _, c := range clips {
 		switch f.Kind {
 		case "", "all":
@@ -56,21 +57,15 @@ func Build(clips []store.Clip, f Filter, now time.Time) []Row {
 		}
 		parts = append(parts, Ago(c.CreatedAt, now))
 		if c.Kind == kind.Image {
-			r.ImageURL = "file://" + c.FilePath
+			r.ImageURL = (&url.URL{Scheme: "file", Path: c.FilePath}).String()
 			r.Title = "Image"
 		} else if lines > 1 {
 			parts = append(parts, fmt.Sprintf("%d lines", lines))
 		}
 		r.Meta = strings.Join(parts, " · ")
-		if c.Pinned {
-			r.Group = "Pinned"
-			pinned = append(pinned, r)
-		} else {
-			r.Group = dayGroup(c.CreatedAt, now)
-			rest = append(rest, r)
-		}
+		r.Group = dayGroup(c.CreatedAt, now)
+		rows = append(rows, r)
 	}
-	rows := append(pinned, rest...)
 	for i := range rows {
 		if i < 9 {
 			rows[i].Number = i + 1
