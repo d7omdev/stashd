@@ -145,13 +145,14 @@ Window {
             Image { id: sic; x: 10; anchors.verticalCenter: parent.verticalCenter; width: 15; height: 15; sourceSize: Qt.size(30, 30); source: svg("search", mut) }
             TextInput {
                 id: filter
-                anchors { left: sic.right; leftMargin: 8; right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                anchors { left: sic.right; leftMargin: 8; right: pinChip.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                 color: fg; selectionColor: acc; font { family: "Inter"; pixelSize: 13 }
                 clip: true
                 onTextChanged: send({ op: "filter", query: text })
                 Keys.onPressed: (e) => {
-                    if (e.key === Qt.Key_Down || (e.key === Qt.Key_J && e.modifiers & Qt.ControlModifier) || e.key === Qt.Key_Tab) { plist.incrementCurrentIndex(); e.accepted = true }
-                    else if (e.key === Qt.Key_Up || (e.key === Qt.Key_K && e.modifiers & Qt.ControlModifier) || e.key === Qt.Key_Backtab) { plist.decrementCurrentIndex(); e.accepted = true }
+                    if (e.key === Qt.Key_Down || (e.key === Qt.Key_J && e.modifiers & Qt.ControlModifier) ) { plist.incrementCurrentIndex(); e.accepted = true }
+                    else if (e.key === Qt.Key_Tab) { send({ op: "kind", kind: appKind === "pinned" ? "all" : "pinned" }); e.accepted = true }
+                    else if (e.key === Qt.Key_Up || (e.key === Qt.Key_K && e.modifiers & Qt.ControlModifier) ) { plist.decrementCurrentIndex(); e.accepted = true }
                     else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) { send({ op: e.modifiers & Qt.ShiftModifier ? "pastePlain" : "paste", row: plist.currentIndex }); e.accepted = true }
                     else if (e.key === Qt.Key_Escape) { if (filter.text) filter.text = ""; else send({ op: "close" }); e.accepted = true }
                     else if (e.key >= Qt.Key_1 && e.key <= Qt.Key_9 && (filter.text === "" || e.modifiers & Qt.AltModifier)) {
@@ -160,7 +161,23 @@ Window {
                         e.accepted = true
                     }
                 }
-                Text { visible: !filter.text; text: "Type to filter"; color: mut; font: filter.font }
+                Text { visible: !filter.text; text: appKind === "pinned" ? "Filter pinned clips" : "Type to filter"; color: mut; font: filter.font }
+            }
+            // Tab toggles "pinned only"; this chip shows the state and toggles on click
+            Rectangle {
+                id: pinChip
+                anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                height: 22; radius: 7
+                width: pinRow.width + 14
+                readonly property bool on: appKind === "pinned"
+                color: on ? (dark ? Qt.rgba(1,1,1,.10) : Qt.rgba(0,0,0,.07)) : "transparent"
+                border.color: on ? Qt.rgba(acc.r, acc.g, acc.b, .55) : (dark ? Qt.rgba(1,1,1,.08) : Qt.rgba(0,0,0,.08)); border.width: 1
+                Row {
+                    id: pinRow; anchors.centerIn: parent; spacing: 5
+                    Image { width: 11; height: 11; anchors.verticalCenter: parent.verticalCenter; sourceSize: Qt.size(22, 22); source: svg("pin", pinChip.on ? acc : mut) }
+                    Text { text: pinChip.on ? "Pinned" : "Tab"; color: pinChip.on ? fg : mut; font { family: "Inter"; pixelSize: 11; weight: Font.Medium } }
+                }
+                MouseArea { anchors.fill: parent; onClicked: send({ op: "kind", kind: pinChip.on ? "all" : "pinned" }) }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: dark ? Qt.rgba(1,1,1,.06) : Qt.rgba(0,0,0,.06) }
         }

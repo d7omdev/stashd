@@ -66,3 +66,22 @@ func TestAgo(t *testing.T) {
 		t.Error(g)
 	}
 }
+
+func TestPinnedOnlyFilter(t *testing.T) {
+	now := time.Now()
+	clips := []store.Clip{
+		{ID: 1, Value: "a", Kind: kind.Text, Pinned: true, Recorded: now.Format(time.RFC3339Nano)},
+		{ID: 2, Value: "b", Kind: kind.Text, Recorded: now.Format(time.RFC3339Nano)},
+		{ID: 3, Value: "https://x.dev", Kind: kind.URL, Pinned: true, Recorded: now.Format(time.RFC3339Nano)},
+	}
+	rows := Build(clips, Filter{Kind: "pinned"}, now)
+	if len(rows) != 2 || !rows[0].Clip.Pinned || !rows[1].Clip.Pinned {
+		t.Fatalf("want 2 pinned rows, got %+v", rows)
+	}
+	if rows := Build(clips, Filter{Kind: "pinned", Query: "x.dev"}, now); len(rows) != 1 || rows[0].Clip.ID != 3 {
+		t.Fatalf("pinned + query: %+v", rows)
+	}
+	if rows := Build(clips, Filter{}, now); len(rows) != 3 {
+		t.Fatalf("all: %d", len(rows))
+	}
+}

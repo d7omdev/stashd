@@ -165,8 +165,8 @@ Window {
                 id: seg
                 width: parent.width; height: 32; radius: 11
                 color: dark ? s1 : "#e9e9ee"; border.color: line; border.width: 1
-                property int current: 0
-                property var kinds: [["All", "all"], ["Text", "text"], ["Links", "url"], ["Code", "code"], ["Images", "image"]]
+                property var kinds: [["All", "all"], ["Pinned", "pinned"], ["Text", "text"], ["Links", "url"], ["Code", "code"], ["Images", "image"]]
+                property int current: Math.max(0, kinds.findIndex(k => k[1] === (appKind || "all")))
                 Rectangle {
                     id: ind
                     y: 3; height: parent.height - 6; radius: 8
@@ -189,7 +189,7 @@ Window {
                                 font { family: sans; pixelSize: 12; weight: Font.Medium }
                                 Behavior on color { ColorAnimation { duration: 180 } }
                             }
-                            MouseArea { anchors.fill: parent; onClicked: { seg.current = index; send({ op: "kind", kind: modelData[1] }) } }
+                            MouseArea { anchors.fill: parent; onClicked: send({ op: "kind", kind: modelData[1] }) }
                         }
                     }
                 }
@@ -242,7 +242,7 @@ Window {
                 id: rowItem
                 width: list.width; height: 54
                 property bool sel: ListView.isCurrentItem
-                Rectangle {   // selected row lifts: surface + accent edge + soft glow
+                Rectangle {   // selected row lifts: raised surface + accent edge + neutral shadow
                     id: bg
                     anchors.fill: parent; radius: 13
                     color: rowItem.sel ? (dark ? s1 : "#ffffff") : (ma.containsMouse ? Qt.rgba(dark ? 1 : 0, dark ? 1 : 0, dark ? 1 : 0, .025) : "transparent")
@@ -252,8 +252,8 @@ Window {
                     Rectangle { visible: rowItem.sel && dark; x: 13; width: parent.width - 26; y: 1; height: 1; color: hi }
                     layer.enabled: rowItem.sel
                     layer.effect: MultiEffect {
-                        shadowEnabled: true; shadowColor: Qt.rgba(acc.r, acc.g, acc.b, dark ? .35 : .45)
-                        shadowBlur: 0.6; shadowVerticalOffset: 6; shadowScale: 0.94
+                        shadowEnabled: true; shadowColor: Qt.rgba(0, 0, 0, dark ? .35 : .08)
+                        shadowBlur: 0.35; shadowVerticalOffset: 2
                     }
                 }
                 // leading tile or thumbnail
@@ -346,7 +346,7 @@ Window {
                 spacing: 18
                 Repeater {
                     id: hints
-                    model: [["1–9", "paste"], ["⇧↵", "plain text"], ["^P", "pin"], ["Del", "remove"]]
+                    model: [["1–9", "paste"], ["Tab", "pins"], ["^P", "pin"], ["Del", "remove"]]
                     Row {
                         spacing: 5; anchors.verticalCenter: parent.verticalCenter
                         Kbd { label: modelData[0]; small: true }
@@ -368,6 +368,8 @@ Window {
                 list.decrementCurrentIndex(); e.accepted = true
             } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
                 act(mod & Qt.ShiftModifier ? "pastePlain" : "paste", {}); e.accepted = true
+            } else if (e.key === Qt.Key_Tab) {   // clipse-gui: Tab shows only pinned clips
+                send({ op: "kind", kind: appKind === "pinned" ? "all" : "pinned" }); e.accepted = true
             } else if (e.key === Qt.Key_P && mod & Qt.ControlModifier) {
                 act("pin", {}); e.accepted = true
             } else if (e.key === Qt.Key_Delete) {

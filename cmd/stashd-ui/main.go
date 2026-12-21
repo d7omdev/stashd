@@ -124,6 +124,7 @@ func main() {
 	a.setProp("appDemoBackdrop", *demo)
 	a.setProp("appHoverSelect", prefs.HoverToSelect)
 	a.setProp("appOpenSettings", *openSettings)
+	a.setProp("appKind", "")
 	a.setProp("appSettingsScroll", os.Getenv("STASHD_SETTINGS_SCROLL") != "")
 	a.prefs = prefs
 	a.publishSettings()
@@ -380,6 +381,7 @@ func (a *app) reload() {
 	}
 	a.model.BeginResetModel()
 	a.rows = view.Build(clips, a.filter, time.Now())
+	a.setProp("appKind", a.filter.Kind)
 	a.model.EndResetModel()
 	counts := map[string]qt.QVariant{}
 	n := map[string]int{}

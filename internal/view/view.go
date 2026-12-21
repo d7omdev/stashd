@@ -23,7 +23,7 @@ type Row struct {
 	ImageURL string
 }
 
-// Filter narrows rows. Kind "" or "all" means every kind.
+// Filter narrows rows. Kind "" or "all" means every kind; "pinned" shows only pins.
 type Filter struct {
 	Query string
 	Kind  string
@@ -34,8 +34,16 @@ func Build(clips []store.Clip, f Filter, now time.Time) []Row {
 	q := strings.ToLower(strings.TrimSpace(f.Query))
 	var pinned, rest []Row
 	for _, c := range clips {
-		if f.Kind != "" && f.Kind != "all" && string(c.Kind) != f.Kind {
-			continue
+		switch f.Kind {
+		case "", "all":
+		case "pinned":
+			if !c.Pinned {
+				continue
+			}
+		default:
+			if string(c.Kind) != f.Kind {
+				continue
+			}
 		}
 		if q != "" && !matches(c, q) {
 			continue
