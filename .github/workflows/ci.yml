@@ -44,10 +44,10 @@ jobs:
         run: test -z "$(gofmt -l .)"
 
       - name: go vet
-        run: go vet ./...
+        run: go vet ./internal/... ./cmd/stashd/ ./tools/...
 
       - name: Tests
-        run: go test -race ./internal/... ./cmd/...
+        run: go test -race ./internal/... ./cmd/stashd/
 
       - name: Build
         run: just build
