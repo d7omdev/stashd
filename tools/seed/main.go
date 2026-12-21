@@ -41,6 +41,8 @@ func main() {
 		{"Thanks for the quick reply. I can start on the 4th of January, happy to do a call this week.", "Thunderbird", time.Hour, true, ""},
 		{"~/workspace/apps/clipse-gui/clipse_gui/ui/list_row.py", "Nautilus", 40 * time.Minute, false, ""},
 		{"#8B5CF6", "Figma", 24 * time.Minute, false, ""},
+		{"~/Documents/atum-changes-2026-12-20.pdf", "Nautilus", 30 * time.Minute, false, ""},
+		{"~/workspace/apps/stashd", "Nautilus", 28 * time.Minute, false, ""},
 		{"📷 screenshot-2026-12-20-1832.png", "Grim", 11 * time.Minute, false, img},
 		{"hyprctl dispatch exec '[float; size 420 520] clipse-gui'", "Kitty", 6 * time.Minute, true, ""},
 		{"https://github.com/d7omdev/clipse-gui/releases/tag/v0.10.0", "Zen", 2 * time.Minute, false, ""},
