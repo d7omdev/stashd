@@ -28,6 +28,7 @@ import (
 	"github.com/d7omdev/stashd/internal/ipc"
 	"github.com/d7omdev/stashd/internal/paste"
 	"github.com/d7omdev/stashd/internal/settings"
+	"github.com/d7omdev/stashd/internal/state"
 	"github.com/d7omdev/stashd/internal/store"
 	"github.com/d7omdev/stashd/internal/view"
 )
@@ -68,6 +69,7 @@ type app struct {
 	window     *qt.QWindow
 	popup      *qt.QWindow
 	popupFull  bool
+	prefs      settings.Settings
 	openSerial int
 
 	mu      sync.Mutex
@@ -83,6 +85,7 @@ func main() {
 	accent := flag.String("accent", envOr("STASHD_ACCENT", prefs.AccentColor), "accent colour")
 	demo := flag.Bool("demo-backdrop", os.Getenv("STASHD_DEMO_BACKDROP") != "", "paint a backdrop (for screenshots without a compositor)")
 	shot := flag.String("screenshot", "", "save a PNG after it renders, then exit")
+	openSettings := flag.Bool("settings", false, "open on the Settings page")
 	resident := flag.Bool("resident", false, "stay running hidden; show on requests over the UI socket")
 	popupAt := flag.String("popup-at", "", "show the popup at X,Y (global) on start, for testing")
 	flag.Parse()
@@ -120,6 +123,10 @@ func main() {
 	a.setProp("appAccent", *accent)
 	a.setProp("appDemoBackdrop", *demo)
 	a.setProp("appHoverSelect", prefs.HoverToSelect)
+	a.setProp("appOpenSettings", *openSettings)
+	a.setProp("appSettingsScroll", os.Getenv("STASHD_SETTINGS_SCROLL") != "")
+	a.prefs = prefs
+	a.publishSettings()
 	a.setProp("appScreenshot", *shot)
 	a.setProp("appShowWindow", !*resident && *popupAt == "")
 	a.setPlacement(cursor.Placement{NotchX: -1, Below: true})
@@ -391,6 +398,8 @@ type command struct {
 	Row   int    `json:"row"`
 	Query string `json:"query"`
 	Kind  string `json:"kind"`
+	Key   string `json:"key"`
+	Value string `json:"value"` // JSON text
 }
 
 func (a *app) command(raw string) {
@@ -461,6 +470,18 @@ func (a *app) command(raw string) {
 		}
 		a.waiters = nil
 		a.mu.Unlock()
+	case "set":
+		_ = a.setSetting(c.Key, c.Value)
+	case "setService":
+		a.setService(c.Value)
+	case "pause":
+		var v bool
+		if json.Unmarshal([]byte(c.Value), &v) == nil {
+			if err := state.SetPaused(v); err != nil {
+				fmt.Fprintln(os.Stderr, "stashd-ui: pause:", err)
+			}
+			a.publishSettings()
+		}
 	case "close":
 		a.dismiss()
 	case "shotDone":
@@ -506,6 +527,25 @@ func (a *app) handleUI(c net.Conn) {
 		return
 	}
 	req := strings.TrimSpace(line)
+	if strings.HasPrefix(req, "set ") { // set <key> <json value>
+		parts := strings.SplitN(req, " ", 3)
+		if len(parts) != 3 {
+			fmt.Fprintln(c, "error: usage: set KEY JSON")
+			return
+		}
+		var serr error
+		mainthread.Wait(func() { serr = a.setSetting(parts[1], parts[2]) })
+		if serr != nil {
+			fmt.Fprintln(c, "error:", serr)
+			return
+		}
+		got := mainthread.Wait2(func() settings.Settings { return a.prefs })
+		m := map[string]json.RawMessage{}
+		b, _ := json.Marshal(got)
+		_ = json.Unmarshal(b, &m)
+		fmt.Fprintln(c, string(m[parts[1]]))
+		return
+	}
 	wait := make(chan string, 1)
 	needFrame := false
 	switch req {
@@ -529,6 +569,10 @@ func (a *app) handleUI(c net.Conn) {
 		mainthread.Wait(a.showWindow)
 	case "hide":
 		mainthread.Wait(a.dismiss)
+	case "get":
+		b, _ := json.Marshal(mainthread.Wait2(func() settings.Settings { return a.prefs }))
+		fmt.Fprintln(c, string(b))
+		return
 	case "quit":
 		fmt.Fprintln(c, "bye")
 		mainthread.Wait(func() { qt.QCoreApplication_Exit() })
@@ -631,4 +675,92 @@ func commandsFrom(p settings.Settings) paste.Commands {
 		PasteSimulationCmdX11:     p.PasteSimulationCmdX11,
 		PasteSimulationDelayMs:    p.PasteSimulationDelayMs,
 	}
+}
+
+const version = "0.1.0-dev"
+
+// publishSettings sends everything the Settings page shows to QML as one JSON string.
+func (a *app) publishSettings() {
+	svc, err := settings.LoadService(settings.ServiceConfigPath())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "stashd-ui: service config:", err)
+	}
+	if svc.ExcludedApps == nil {
+		svc.ExcludedApps = []string{}
+	}
+	st, _ := state.Load()
+	b, _ := json.Marshal(map[string]any{
+		"settings": a.prefs,
+		"service": map[string]any{
+			"maxHistory": svc.MaxHistory, "keepDays": svc.KeepDays,
+			"excludedApps": svc.ExcludedApps, "allowDuplicates": svc.AllowDuplicates,
+		},
+		"paused":  st.Paused,
+		"accents": settings.Accents,
+		"version": version,
+	})
+	a.setProp("appSettingsJson", string(b))
+}
+
+func (a *app) setSetting(key, value string) error {
+	next := a.prefs
+	if err := next.Set(key, json.RawMessage(value)); err != nil {
+		fmt.Fprintln(os.Stderr, "stashd-ui:", err)
+		a.publishSettings() // snap the page back to the saved value
+		return err
+	}
+	if err := settings.Save(next); err != nil {
+		fmt.Fprintln(os.Stderr, "stashd-ui: save settings:", err)
+		a.publishSettings()
+		return err
+	}
+	a.prefs = next
+	a.cmds = commandsFrom(next)
+	a.setProp("appTheme", next.Theme)
+	a.setProp("appAccent", next.AccentColor)
+	a.setProp("appHoverSelect", next.HoverToSelect)
+	if key == "start_on_login" {
+		if err := setAutostart(next.StartOnLogin); err != nil {
+			fmt.Fprintln(os.Stderr, "stashd-ui: autostart:", err)
+		}
+	}
+	a.publishSettings()
+	return nil
+}
+
+func (a *app) setService(value string) {
+	var v struct {
+		MaxHistory      int      `json:"maxHistory"`
+		KeepDays        int      `json:"keepDays"`
+		ExcludedApps    []string `json:"excludedApps"`
+		AllowDuplicates bool     `json:"allowDuplicates"`
+	}
+	if err := json.Unmarshal([]byte(value), &v); err == nil {
+		err = settings.SaveService(settings.ServiceConfigPath(), settings.ServiceConfig{
+			MaxHistory: v.MaxHistory, KeepDays: v.KeepDays, ExcludedApps: v.ExcludedApps, AllowDuplicates: v.AllowDuplicates,
+		})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "stashd-ui: save service config:", err)
+		}
+	}
+	a.publishSettings()
+}
+
+// setAutostart writes or removes ~/.config/autostart/stashd.desktop.
+func setAutostart(on bool) error {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return err
+	}
+	p := filepath.Join(base, "autostart", "stashd.desktop")
+	if !on {
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(p, []byte("[Desktop Entry]\nType=Application\nName=Stashd\nComment=Clipboard history\nExec=stashd-ui --resident\nIcon=stashd\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n"), 0o644)
 }

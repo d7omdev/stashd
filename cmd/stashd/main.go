@@ -42,6 +42,7 @@ Usage:
   stashd popup [--time]    show the popup at the cursor (bind this to a key)
   stashd show | toggle | hide   main window
   stashd quit-ui           stop the resident window process
+  stashd set KEY VALUE     change a setting, e.g. stashd set accent_color '"#4ade80"' 
   stashd version
 `
 
@@ -81,6 +82,8 @@ func main() {
 		ipc.Notify(ipc.SocketPath())
 	case "pause", "resume":
 		err = state.SetPaused(cmd == "pause")
+	case "set":
+		err = runSet(args)
 	case "popup", "show", "toggle", "hide", "quit-ui":
 		r := cmd
 		if r == "quit-ui" {
@@ -357,4 +360,27 @@ func importGUISettings(path string) error {
 	}
 	fmt.Printf("imported %d clipse-gui settings from %s\n", len(took), path)
 	return nil
+}
+
+// runSet changes one setting: through the running window when there is one
+// (so it updates live), otherwise straight in settings.json.
+func runSet(args []string) error {
+	if len(args) != 2 {
+		return fmt.Errorf("usage: stashd set KEY JSON-VALUE")
+	}
+	if reply, err := sendUI("set " + args[0] + " " + args[1]); err == nil {
+		if strings.HasPrefix(reply, "error") {
+			return fmt.Errorf("%s", strings.TrimPrefix(reply, "error: "))
+		}
+		fmt.Println(args[0], "=", reply)
+		return nil
+	}
+	s, err := settings.Load()
+	if err != nil {
+		return err
+	}
+	if err := s.Set(args[0], json.RawMessage(args[1])); err != nil {
+		return err
+	}
+	return settings.Save(s)
 }

@@ -28,6 +28,7 @@ Window {
     readonly property string arabic: "Noto Sans Arabic"
     readonly property string mono: "JetBrains Mono"
     readonly property int pad: 30   // room for the shadow around the card
+    property bool settingsOpen: appOpenSettings
 
     function kindColor(k) {
         if (k === "url") return dark ? "#7cb7ff" : "#2563eb"
@@ -139,7 +140,7 @@ Window {
                     width: 28; height: 28; radius: 8; anchors.verticalCenter: parent.verticalCenter
                     color: gearMa.containsMouse ? s2 : "transparent"
                     Image { anchors.centerIn: parent; width: 17; height: 17; sourceSize: Qt.size(34, 34); source: svg("gear", gearMa.containsMouse ? fg : mut) }
-                    MouseArea { id: gearMa; anchors.fill: parent; hoverEnabled: true; onClicked: send({ op: "settings" }) }
+                    MouseArea { id: gearMa; anchors.fill: parent; hoverEnabled: true; onClicked: win.settingsOpen = true }
                 }
             }
             // search
@@ -193,6 +194,32 @@ Window {
                     }
                 }
             }
+        }
+
+        // ---------- settings page (slides over the list) ----------
+        Item { z: 10; anchors.fill: parent; id: settingsWrap; clip: settingsLayer.x > 0; visible: settingsLayer.shownFrac > 0.001
+        Rectangle {
+            id: settingsLayer
+            width: parent.width; height: parent.height
+            radius: 20
+            color: dark ? "#141418" : "#f7f7f9"
+            // Animate a 0..1 progress, not x, so resizing the window never slides the page.
+            property real shownFrac: win.settingsOpen ? 1 : 0
+            Behavior on shownFrac { SpringAnimation { spring: 4.5; damping: 0.4; epsilon: 0.002 } }
+            x: Math.round((1 - shownFrac) * width)
+            border.color: dark ? Qt.rgba(1,1,1,.07) : Qt.rgba(0,0,0,.07); border.width: 1
+            clip: true
+            Loader {
+                anchors.fill: parent; anchors.margins: 1
+                active: win.settingsOpen || settingsWrap.visible
+                focus: win.settingsOpen
+                sourceComponent: Settings {
+                    t: win
+                    focus: true
+                    onClose: { win.settingsOpen = false; search.forceActiveFocus() }
+                }
+            }
+        }
         }
 
         // ---------- list ----------
