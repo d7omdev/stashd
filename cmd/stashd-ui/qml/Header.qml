@@ -13,11 +13,13 @@ Column {
         width: parent.width; height: 30
         Row {
             spacing: 9; height: parent.height
-            Rectangle {   // mini app icon: accent tile, white board, silver clip (same as the tray icon)
-                width: 20; height: 20; radius: 6; color: th.acc; anchors.verticalCenter: parent.verticalCenter
-                Rectangle { x: 4; y: 4; width: 12; height: 14; radius: 2; color: "#ffffff" }
-                Image { x: 4; y: 5; width: 12; height: 12; sourceSize: Qt.size(48, 48); source: th.svg("mark", Qt.darker(th.acc, 1.4)) }
-                Rectangle { x: 7; y: 2; width: 6; height: 3.5; radius: 1.5; color: "#d6dcf0"; border.width: 1; border.color: th.acc }
+            Rectangle {   // brand mark: accent tile with the bold S
+                width: 22; height: 22; radius: 7; anchors.verticalCenter: parent.verticalCenter
+                gradient: Gradient {
+                    GradientStop { position: 0; color: Qt.lighter(th.acc, 1.12) }
+                    GradientStop { position: 1; color: Qt.darker(th.acc, 1.45) }
+                }
+                Image { anchors.centerIn: parent; width: 16; height: 16; sourceSize: Qt.size(64, 64); source: th.svg("mark", "#ffffff") }
             }
             Text { text: "Stashd"; color: th.fg; font { family: th.sans; pixelSize: 13; weight: Font.DemiBold } anchors.verticalCenter: parent.verticalCenter }
             Rectangle {
