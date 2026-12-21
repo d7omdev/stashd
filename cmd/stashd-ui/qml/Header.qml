@@ -13,12 +13,10 @@ Column {
         width: parent.width; height: 30
         Row {
             spacing: 9; height: parent.height
-            Rectangle {
-                width: 18; height: 18; radius: 6; anchors.verticalCenter: parent.verticalCenter
-                gradient: Gradient {
-                    GradientStop { position: 0; color: Qt.lighter(th.acc, 1.05) }
-                    GradientStop { position: 1; color: Qt.darker(th.acc, 2.2) }
-                }
+            Rectangle {   // mini app icon: accent tile, white board, silver clip (same as the tray icon)
+                width: 20; height: 20; radius: 6; color: th.acc; anchors.verticalCenter: parent.verticalCenter
+                Rectangle { x: 5; y: 4; width: 10; height: 13; radius: 2; color: "#ffffff" }
+                Rectangle { x: 7; y: 2.5; width: 6; height: 3.5; radius: 1.5; color: "#d6dcf0"; border.width: 1; border.color: th.acc }
             }
             Text { text: "Stashd"; color: th.fg; font { family: th.sans; pixelSize: 13; weight: Font.DemiBold } anchors.verticalCenter: parent.verticalCenter }
             Rectangle {
