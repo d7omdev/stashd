@@ -8,11 +8,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -22,7 +23,6 @@ import (
 	"github.com/d7omdev/stashd/internal/clipse/utils"
 	"github.com/d7omdev/stashd/internal/importer"
 	"github.com/d7omdev/stashd/internal/ipc"
-	"github.com/d7omdev/stashd/internal/paste"
 	"github.com/d7omdev/stashd/internal/privacy"
 	"github.com/d7omdev/stashd/internal/settings"
 	"github.com/d7omdev/stashd/internal/source"
@@ -114,7 +114,7 @@ func main() {
 // setup loads clipse's config machinery from ~/.config/stashd and opens the store.
 func setup() (*store.Store, error) {
 	config.SetAppDir("stashd", "stashd.log")
-	s, err := store.Open(dbPath())
+	s, err := store.Open(store.DefaultPath())
 	if err != nil {
 		return nil, err
 	}
@@ -138,39 +138,34 @@ func withStore(f func(*store.Store) error) error {
 	return f(s)
 }
 
-func dbPath() string {
-	if p := os.Getenv("STASHD_DB"); p != "" {
-		return p
-	}
-	dir := os.Getenv("XDG_DATA_HOME")
-	if dir == "" {
-		home, _ := os.UserHomeDir()
-		dir = filepath.Join(home, ".local", "share")
-	}
-	return filepath.Join(dir, "stashd", "stashd.db")
-}
-
 func runStore() error {
 	s, err := setup()
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	app := source.App()
-	st, _ := state.Load()
+	st, err := state.Load()
+	if err != nil {
+		// Fail closed: an unreadable state file must not silently resume recording.
+		utils.LogERROR("state: " + err.Error() + " (treating history as paused)")
+		st.Paused = true
+	}
+	if st.Paused {
+		return skipClip(privacy.Paused)
+	}
 	prefs, _ := settings.Load()
-	reason := privacy.Check(privacy.Input{
+	in := privacy.Input{
 		KeepSensitive:  !prefs.SkipPasswordManagers,
 		ClipboardState: os.Getenv("CLIPBOARD_STATE"),
-		MimeTypes:      privacy.WaylandMimeTypes(),
-		SourceApp:      app,
-		Paused:         st.Paused,
 		IgnoreApps:     config.ClipseConfig.ExcludedApps,
-	})
-	if reason != privacy.Allowed {
-		utils.LogINFO("skipped clip: " + string(reason))
-		_, _ = drain()
-		return nil
+	}
+	if prefs.SkipPasswordManagers && in.ClipboardState != "sensitive" {
+		in.MimeTypes = privacy.WaylandMimeTypes()
+	}
+	app := source.App()
+	in.SourceApp = app
+	if reason := privacy.Check(in); reason != privacy.Allowed {
+		return skipClip(reason)
 	}
 	s.SourceApp = func() string { return app }
 	handlers.StoreWLData() // clipse: reads stdin, detects text/PNG/JPEG, saves images, calls AddClipboardItem
@@ -178,16 +173,11 @@ func runStore() error {
 	return nil
 }
 
-func drain() (int64, error) {
-	buf := make([]byte, 32*1024)
-	var n int64
-	for {
-		m, err := os.Stdin.Read(buf)
-		n += int64(m)
-		if err != nil {
-			return n, nil
-		}
-	}
+// skipClip logs why a clip is dropped and consumes stdin so wl-paste doesn't see a broken pipe.
+func skipClip(reason privacy.Reason) error {
+	utils.LogINFO("skipped clip: " + string(reason))
+	_, _ = io.Copy(io.Discard, os.Stdin)
+	return nil
 }
 
 func runList(args []string) error {
@@ -294,9 +284,7 @@ func runDaemon() error {
 		}
 	case os.Getenv("DISPLAY") != "":
 		// clipse's X11 listener runs in-process and writes through config.Backend.
-		go func() {
-			handlers.RunX11Listener()
-		}()
+		go handlers.RunX11Listener()
 		go func() { // X11 listener has no change hook; poll the newest row instead
 			last := ""
 			for ctx.Err() == nil {
@@ -337,6 +325,8 @@ func startWaylandWatchers(ctx context.Context) error {
 	}
 	for _, typ := range []string{"image/png", "text"} {
 		go func(typ string) {
+			// Pdeathsig fires when the spawning OS thread exits, so pin this goroutine to its thread.
+			runtime.LockOSThread()
 			for ctx.Err() == nil {
 				cmd := exec.CommandContext(ctx, "wl-paste", "--type", typ, "--watch", self, "store")
 				cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
@@ -400,15 +390,11 @@ func runSet(args []string) error {
 func startTray(s *store.Store, quit func()) *tray.Tray {
 	prefs, _ := settings.Load()
 	return tray.Start(tray.Actions{
-		Clips: func(n int) ([]store.Clip, error) { return s.List(n) },
+		Clips: s.List,
 		Count: func() int { p, _ := settings.Load(); return p.TrayItemsCount },
 		PasteClip: func(c store.Clip) {
 			p, _ := settings.Load()
-			cmds := paste.Commands{
-				CopyToolCmd: p.CopyToolCmd, X11CopyToolCmd: p.X11CopyToolCmd,
-				PasteSimulationCmdWayland: p.PasteSimulationCmdWayland, PasteSimulationCmdX11: p.PasteSimulationCmdX11,
-				PasteSimulationDelayMs: p.PasteSimulationDelayMs,
-			}
+			cmds := p.PasteCommands()
 			img := ""
 			if c.FilePath != "" && c.FilePath != "null" {
 				img = c.FilePath
@@ -443,7 +429,7 @@ func watchChanges(ctx context.Context, fn func()) {
 			time.Sleep(time.Second)
 			continue
 		}
-		go func() { <-ctx.Done(); c.Close() }()
+		stop := context.AfterFunc(ctx, func() { c.Close() })
 		fmt.Fprintln(c, `{"op":"subscribe"}`)
 		sc := bufio.NewScanner(c)
 		for sc.Scan() {
@@ -452,6 +438,7 @@ func watchChanges(ctx context.Context, fn func()) {
 				fn()
 			}
 		}
+		stop()
 		c.Close()
 	}
 }

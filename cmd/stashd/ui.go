@@ -15,11 +15,6 @@ import (
 	"github.com/d7omdev/stashd/internal/ipc"
 )
 
-// uiSocketPath must match stashd-ui's UISocketPath.
-func uiSocketPath() string {
-	return strings.TrimSuffix(ipc.SocketPath(), ".sock") + "-ui.sock"
-}
-
 // runUI sends popup|show|toggle|hide|quit to the resident window, starting it if needed.
 // Bind this in your compositor, e.g. Hyprland: bind = SUPER, V, exec, stashd popup
 func runUI(req string, args []string) error {
@@ -48,7 +43,7 @@ func runUI(req string, args []string) error {
 }
 
 func sendUI(req string) (string, error) {
-	c, err := net.DialTimeout("unix", uiSocketPath(), 300*time.Millisecond)
+	c, err := net.DialTimeout("unix", ipc.UISocketPath(), 300*time.Millisecond)
 	if err != nil {
 		return "", err
 	}
@@ -76,7 +71,7 @@ func startUI() error {
 	}
 	_ = cmd.Process.Release()
 	for i := 0; i < 100; i++ {
-		if c, err := net.Dial("unix", uiSocketPath()); err == nil {
+		if c, err := net.Dial("unix", ipc.UISocketPath()); err == nil {
 			c.Close()
 			return nil
 		}
