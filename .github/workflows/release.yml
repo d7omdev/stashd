@@ -20,14 +20,26 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          TAG="$GITHUB_REF_NAME"
+          BASE="${TAG%%-*}"
           flags=""
-          case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes --title "$GITHUB_REF_NAME" $flags
+          case "$TAG" in *-*) flags="--prerelease" ;; esac
+          if [ -f ".github/release-notes/$BASE.md" ]; then
+            cp ".github/release-notes/$BASE.md" notes.md
+          else
+            prev="$(git describe --tags --abbrev=0 "$TAG^" 2>/dev/null || true)"
+            { echo "## Changes"; echo; git log --no-merges --pretty='- %s' ${prev:+"$prev.."}"$TAG"; } > notes.md
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "Stashd ${TAG#v}" --notes-file notes.md $flags
 
   deb:
     needs: draft
