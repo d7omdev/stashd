@@ -30,8 +30,9 @@ jobs:
       - name: Check the release is ready
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          grep -q "release version=\"$VERSION\"" packaging/dev.d7om.Stashd.metainfo.xml \
-            || { echo "::error::add a <release version=\"$VERSION\"> entry to the metainfo first"; exit 1; }
+          BASE="${VERSION%%-*}"
+          grep -q "release version=\"$BASE\"" packaging/dev.d7om.Stashd.metainfo.xml \
+            || { echo "::error::add a <release version=\"$BASE\"> entry to the metainfo first"; exit 1; }
 
       - name: Install Go and nfpm
         run: |
