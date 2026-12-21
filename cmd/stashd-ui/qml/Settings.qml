@@ -131,23 +131,33 @@ Item {
             Group { title: "Shortcuts"
                 Row2 { label: "Open the popup at the cursor"; Value { text: s.popup_shortcut } }
                 Row2 { label: "Open this window"; Value { text: s.window_shortcut } }
-                Text {
-                    width: parent.width; wrapMode: Text.Wrap; color: t.mut; font { family: t.sans; pixelSize: 11 }
-                    text: "Your desktop owns global shortcuts. On Hyprland, add these lines to hyprland.conf:"
-                }
-                Rectangle {
-                    width: parent.width; height: bind.implicitHeight + 16; radius: 8; color: t.well
-                    border.color: t.line; border.width: 1
-                    Text {
-                        id: bind; x: 10; y: 8; width: parent.width - 20; wrapMode: Text.WrapAnywhere
-                        color: t.fg; font { family: t.mono; pixelSize: 11 }
-                        text: "bind = SUPER, V, exec, stashd popup\nbind = SUPER SHIFT, V, exec, stashd toggle"
-                    }
-                }
-                Row2 { label: "Paste clip 1 to 9"; Value { text: "1 – 9" } }
+
+                Heading { text: "Find and move" }
+                Row2 { label: "Search"; Value { text: "type, Ctrl+F or /" } }
+                Row2 { label: "Move up or down"; Value { text: "↑ ↓  Ctrl+J Ctrl+K" } }
+                Row2 { label: "Show pinned clips only"; Value { text: "Tab" } }
+                Row2 { label: "Clear the search, then close"; Value { text: "Esc" } }
+
+                Heading { text: "Paste" }
+                Row2 { label: "Paste the selected clip"; Value { text: "Enter" } }
                 Row2 { label: "Paste as plain text"; Value { text: "Shift+Enter" } }
+                Row2 { label: "Paste clip 1 to 9"; Value { text: "1 – 9  (Alt+1–9 while searching)" } }
+
+                Heading { text: "Open and preview" }
+                Row2 { label: "Open a link, file or folder"; Value { text: "Space" } }
+                Row2 { label: "Open the folder of a path"; Value { text: "Ctrl+O" } }
+                Row2 { label: "Open a link in the browser"; Value { text: "Ctrl+click" } }
+                Row2 { label: "Preview a clip"; Value { text: "Shift+Space" } }
+                Row2 { label: "In a preview: find, format JSON, copy"; Value { text: "Ctrl+F  Ctrl+B  Ctrl+C" } }
+                Row2 { label: "In a preview: zoom"; Value { text: "Ctrl+ + − 0, or scroll an image" } }
+
+                Heading { text: "Organise" }
                 Row2 { label: "Pin or unpin"; Value { text: "Ctrl+P" } }
-                Row2 { label: "Delete a clip"; Value { text: "Del" } }
+                Row2 { label: "Delete a clip or the selection"; Value { text: "Del" } }
+                Row2 { label: "Select several clips"; Value { text: "Shift+↑ ↓  Shift+click" } }
+                Row2 { label: "Mark or unmark one clip"; Value { text: "Insert  Alt+Space" } }
+                Row2 { label: "Select all"; Value { text: "Ctrl+A" } }
+                Row2 { label: "Clear the selection"; Value { text: "Esc" } }
             }
 
             Text {
@@ -181,6 +191,10 @@ Item {
             text: label; color: t.fg; wrapMode: Text.Wrap; font { family: t.sans; pixelSize: 12 }
         }
         Item { id: slot; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: childrenRect.width; height: childrenRect.height }
+    }
+    component Heading: Text {
+        topPadding: 6; color: t.mut; opacity: .7
+        font { family: t.sans; pixelSize: 10; weight: Font.DemiBold; letterSpacing: 0.6; capitalization: Font.AllUppercase }
     }
     component Value: Text { color: t.mut; font { family: t.mono; pixelSize: 12 } }
     component Stepper: Row {
