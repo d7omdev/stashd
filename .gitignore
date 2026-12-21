@@ -1,0 +1,4 @@
+/stashd
+*.db
+*.db-wal
+*.db-shm

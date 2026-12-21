@@ -1,0 +1,322 @@
+// Command stashd is the Stashd clipboard service and CLI.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/d7omdev/stashd/internal/clipse/config"
+	"github.com/d7omdev/stashd/internal/clipse/handlers"
+	"github.com/d7omdev/stashd/internal/clipse/utils"
+	"github.com/d7omdev/stashd/internal/importer"
+	"github.com/d7omdev/stashd/internal/ipc"
+	"github.com/d7omdev/stashd/internal/privacy"
+	"github.com/d7omdev/stashd/internal/source"
+	"github.com/d7omdev/stashd/internal/state"
+	"github.com/d7omdev/stashd/internal/store"
+)
+
+var version = "0.1.0-dev"
+
+const usage = `stashd - clipboard history service
+
+Usage:
+  stashd daemon            run the clipboard service (systemd user unit)
+  stashd list [-n N] [--json]
+  stashd pin <recorded>    toggle pin
+  stashd delete <recorded>
+  stashd clear [all|images|text|unpinned]
+  stashd pause | resume    stop/start recording history
+  stashd import-clipse [--from PATH]
+  stashd version
+`
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	cmd, args := os.Args[1], os.Args[2:]
+	var err error
+	switch cmd {
+	case "daemon":
+		err = runDaemon()
+	case "store": // invoked by wl-paste --watch with the clip on stdin
+		err = runStore()
+	case "list":
+		err = runList(args)
+	case "pin", "delete":
+		if len(args) != 1 {
+			err = errors.New(cmd + " needs a recorded timestamp")
+			break
+		}
+		err = withStore(func(s *store.Store) error {
+			if cmd == "pin" {
+				_, e := s.TogglePin(args[0])
+				return e
+			}
+			return s.Delete(args)
+		})
+		ipc.Notify(ipc.SocketPath())
+	case "clear":
+		t := "unpinned"
+		if len(args) > 0 {
+			t = args[0]
+		}
+		err = withStore(func(s *store.Store) error { return s.Clear(t) })
+		ipc.Notify(ipc.SocketPath())
+	case "pause", "resume":
+		err = state.SetPaused(cmd == "pause")
+	case "import-clipse":
+		err = runImport(args)
+	case "version", "--version", "-v":
+		fmt.Println("stashd", version)
+	case "help", "--help", "-h":
+		fmt.Print(usage)
+	default:
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "stashd:", err)
+		os.Exit(1)
+	}
+}
+
+// setup loads clipse's config machinery from ~/.config/stashd and opens the store.
+func setup() (*store.Store, error) {
+	config.SetAppDir("stashd", "stashd.log")
+	s, err := store.Open(dbPath())
+	if err != nil {
+		return nil, err
+	}
+	config.Backend = s // clipse's history API now writes to SQLite
+	if err := config.Init(); err != nil {
+		s.Close()
+		return nil, err
+	}
+	utils.SetUpLogger(config.ClipseConfig.LogFilePath)
+	c := config.ClipseConfig
+	s.Rules = store.Rules{AllowDuplicates: c.AllowDuplicates, MaxItems: c.MaxHistory, MaxAge: time.Duration(c.DeleteAfter) * time.Second}
+	return s, nil
+}
+
+func withStore(f func(*store.Store) error) error {
+	s, err := setup()
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	return f(s)
+}
+
+func dbPath() string {
+	if p := os.Getenv("STASHD_DB"); p != "" {
+		return p
+	}
+	dir := os.Getenv("XDG_DATA_HOME")
+	if dir == "" {
+		home, _ := os.UserHomeDir()
+		dir = filepath.Join(home, ".local", "share")
+	}
+	return filepath.Join(dir, "stashd", "stashd.db")
+}
+
+func runStore() error {
+	s, err := setup()
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	app := source.App()
+	st, _ := state.Load()
+	reason := privacy.Check(privacy.Input{
+		ClipboardState: os.Getenv("CLIPBOARD_STATE"),
+		MimeTypes:      privacy.WaylandMimeTypes(),
+		SourceApp:      app,
+		Paused:         st.Paused,
+		IgnoreApps:     config.ClipseConfig.ExcludedApps,
+	})
+	if reason != privacy.Allowed {
+		utils.LogINFO("skipped clip: " + string(reason))
+		_, _ = drain()
+		return nil
+	}
+	s.SourceApp = func() string { return app }
+	handlers.StoreWLData() // clipse: reads stdin, detects text/PNG/JPEG, saves images, calls AddClipboardItem
+	ipc.Notify(ipc.SocketPath())
+	return nil
+}
+
+func drain() (int64, error) {
+	buf := make([]byte, 32*1024)
+	var n int64
+	for {
+		m, err := os.Stdin.Read(buf)
+		n += int64(m)
+		if err != nil {
+			return n, nil
+		}
+	}
+}
+
+func runList(args []string) error {
+	fs := flag.NewFlagSet("list", flag.ContinueOnError)
+	n := fs.Int("n", 20, "number of clips")
+	asJSON := fs.Bool("json", false, "JSON output")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	return withStore(func(s *store.Store) error {
+		clips, err := s.List(*n)
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			return json.NewEncoder(os.Stdout).Encode(clips)
+		}
+		for _, c := range clips {
+			pin := " "
+			if c.Pinned {
+				pin = "*"
+			}
+			v := strings.ReplaceAll(c.Value, "\n", "⏎")
+			if r := []rune(v); len(r) > 70 {
+				v = string(r[:70]) + "…"
+			}
+			fmt.Printf("%s %-5s %-10s %s  [%s]\n", pin, c.Kind, c.SourceApp, v, c.Recorded)
+		}
+		return nil
+	})
+}
+
+func runImport(args []string) error {
+	fs := flag.NewFlagSet("import-clipse", flag.ContinueOnError)
+	from := fs.String("from", "", "clipse clipboard_history.json (default: clipse's configured path)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	path := *from
+	if path == "" {
+		p, err := importer.ClipseHistoryPath()
+		if err != nil {
+			return err
+		}
+		path = p
+	}
+	return withStore(func(s *store.Store) error {
+		res, err := importer.Import(s, path, config.ClipseConfig.TempDirPath)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("imported %d of %d clips (%d pinned, %d images, %d images missing) from %s\n",
+			res.Imported, res.Found, res.Pinned, res.Images, res.MissingImages, path)
+		ipc.Notify(ipc.SocketPath())
+		return nil
+	})
+}
+
+func runDaemon() error {
+	s, err := setup()
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	srv, err := ipc.Listen(ipc.SocketPath(), func(r ipc.Request) (any, error) {
+		switch r.Op {
+		case "ping":
+			return map[string]string{"version": version}, nil
+		case "list":
+			clips, err := s.List(r.Limit)
+			return map[string]any{"clips": clips}, err
+		case "pin":
+			pinned, err := s.TogglePin(r.Recorded)
+			return map[string]bool{"pinned": !pinned}, err
+		case "delete":
+			return nil, s.Delete([]string{r.Recorded})
+		case "clear":
+			return nil, s.Clear(r.Type)
+		}
+		return nil, fmt.Errorf("unknown op %q", r.Op)
+	})
+	if err != nil {
+		return err
+	}
+	defer srv.Close()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	switch {
+	case os.Getenv("WAYLAND_DISPLAY") != "":
+		if err := startWaylandWatchers(ctx); err != nil {
+			return err
+		}
+	case os.Getenv("DISPLAY") != "":
+		// clipse's X11 listener runs in-process and writes through config.Backend.
+		go func() {
+			handlers.RunX11Listener()
+		}()
+		go func() { // X11 listener has no change hook; poll the newest row instead
+			last := ""
+			for ctx.Err() == nil {
+				if c, _ := s.List(1); len(c) > 0 && c[0].Recorded != last {
+					last = c[0].Recorded
+					srv.Broadcast()
+				}
+				time.Sleep(250 * time.Millisecond)
+			}
+		}()
+	default:
+		return errors.New("no WAYLAND_DISPLAY or DISPLAY; is the graphical session running?")
+	}
+
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+			if err := s.Prune(); err != nil {
+				utils.LogERROR("prune: " + err.Error())
+			}
+		}
+	}
+}
+
+// startWaylandWatchers runs one wl-paste --watch per type, like clipse's
+// RunWaylandListener, but as children that die with the daemon.
+func startWaylandWatchers(ctx context.Context) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if _, err := exec.LookPath("wl-paste"); err != nil {
+		return errors.New("wl-paste not found; install wl-clipboard")
+	}
+	for _, typ := range []string{"image/png", "text"} {
+		go func(typ string) {
+			for ctx.Err() == nil {
+				cmd := exec.CommandContext(ctx, "wl-paste", "--type", typ, "--watch", self, "store")
+				cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
+				cmd.Stderr = os.Stderr
+				if err := cmd.Run(); err != nil && ctx.Err() == nil {
+					utils.LogERROR(fmt.Sprintf("wl-paste %s exited: %s; restarting", typ, err))
+					time.Sleep(time.Second)
+				}
+			}
+		}(typ)
+	}
+	return nil
+}
