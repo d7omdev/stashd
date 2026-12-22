@@ -176,30 +176,7 @@ jobs:
   aur:
     needs: publish
     if: ${{ !contains(github.ref_name, '-') }}
-    runs-on: ubuntu-latest
-    env:
-      HAS_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY != '' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set the package version
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          sed -i "s/^pkgver=.*/pkgver=$VERSION/; s/^pkgrel=.*/pkgrel=1/" packaging/aur/stashd/PKGBUILD
-
-      - name: Push to the AUR
-        if: env.HAS_KEY == 'true'
-        uses: KSXGitHub/github-actions-deploy-aur@084b0d9b15415bf9cdb65d44dad1efe37a354050 # v4.2.0
-        with:
-          pkgname: stashd
-          pkgbuild: ./packaging/aur/stashd/PKGBUILD
-          updpkgsums: true
-          test: true
-          commit_username: d7omdev
-          commit_email: hello@d7om.dev
-          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
-          commit_message: Update to ${{ github.ref_name }}
-
-      - name: Skipped
-        if: env.HAS_KEY != 'true'
-        run: echo "::warning::AUR_SSH_PRIVATE_KEY is not set, so the AUR was not updated"
+    uses: ./.github/workflows/aur.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets: inherit
