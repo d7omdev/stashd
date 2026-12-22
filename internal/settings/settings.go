@@ -47,6 +47,9 @@ type Settings struct {
 	Theme       string `json:"theme"`        // "system" | "dark" | "light"
 	AccentColor string `json:"accent_color"` // one accent, used for selection and switches
 	CompactMode bool   `json:"compact_mode"`
+	// The main window drops its own shadow, margin and rounded corners, so the
+	// compositor's border sits right against it.
+	CompositorDecorations bool `json:"compositor_decorations"`
 
 	// Shortcuts (global keys are bound in the compositor; these are shown in the window)
 	PopupShortcut  string `json:"popup_shortcut"`

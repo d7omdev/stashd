@@ -4,13 +4,13 @@ import "Highlight.js" as Hl
 
 Window {
     id: win
-    width: 468; height: 716
+    width: 408 + pad * 2; height: 656 + pad * 2
     visible: appShowWindow
     flags: Qt.FramelessWindowHint | Qt.Window
     color: "transparent"
     title: "Stashd"
 
-    readonly property int pad: 30   // room for the shadow around the card
+    readonly property int pad: appCompositorDecorations ? 0 : 30   // room for the shadow around the card
     property bool settingsOpen: appOpenSettings
     property bool previewOpen: false
     property bool reportFrame: false
@@ -67,7 +67,7 @@ Window {
         NumberAnimation { id: openAnim; target: cardWrap; property: "opacity"; from: 0; to: 1; duration: 120; easing.type: Easing.OutQuad }
 
         Repeater {   // soft shadow: stacked translucent rounded rects, static and inside the window margin
-            model: 22
+            model: appCompositorDecorations ? 0 : 22
             Rectangle {
                 readonly property int g: index + 1
                 x: -g; y: 8 - g; width: cardWrap.width + g * 2; height: cardWrap.height + g * 2
@@ -77,15 +77,15 @@ Window {
         }
         Rectangle {
             anchors.fill: parent
-            radius: 20
+            radius: theme.corner
             gradient: Gradient {
                 GradientStop { position: 0; color: theme.dark ? "#17171c" : "#fbfbfc" }
                 GradientStop { position: 1; color: theme.dark ? "#111115" : "#f2f2f5" }
             }
         }
         Rectangle {
-            anchors.fill: parent; radius: 20; color: "transparent"
-            border.color: theme.ring; border.width: 1
+            anchors.fill: parent; radius: theme.corner; color: "transparent"
+            border.color: theme.ring; border.width: theme.edge
         }
 
         Header {

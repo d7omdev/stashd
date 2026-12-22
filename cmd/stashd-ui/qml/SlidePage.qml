@@ -14,17 +14,17 @@ Item {
     Rectangle {
         id: layer
         width: parent.width; height: parent.height
-        radius: 20
+        radius: th.corner
         color: th.page
         // Animate a 0..1 progress, not x, so resizing the window never slides the page.
         property real shownFrac: wrap.open ? 1 : 0
         Behavior on shownFrac { SpringAnimation { spring: 4.5; damping: 0.4; epsilon: 0.002 } }
         x: Math.round((1 - shownFrac) * width)
-        border.color: th.ring; border.width: 1
+        border.color: th.ring; border.width: th.edge
         clip: true
         Loader {
             id: loader
-            anchors.fill: parent; anchors.margins: 1
+            anchors.fill: parent; anchors.margins: th.edge
             active: wrap.open || wrap.visible
             onLoaded: if (wrap.open) item.forceActiveFocus()
             focus: wrap.open

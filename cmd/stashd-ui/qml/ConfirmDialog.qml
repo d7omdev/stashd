@@ -7,7 +7,7 @@ Rectangle {
     property bool many: false
     property int count: 0
     signal answered(bool yes)
-    radius: 20
+    radius: th.corner
     color: Qt.rgba(0, 0, 0, .55)
     MouseArea { anchors.fill: parent }
     Rectangle {

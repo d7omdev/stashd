@@ -156,3 +156,23 @@ func TestPasteCommands(t *testing.T) {
 		t.Errorf("defaults drifted from clipse-gui: %+v", c)
 	}
 }
+
+func TestCompositorDecorationsDefaultsOffAndCanBeSet(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(p, []byte(`{"theme":"dark"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := LoadFrom(p)
+	if err != nil || s.CompositorDecorations {
+		t.Fatalf("should default off for old files: %+v %v", s.CompositorDecorations, err)
+	}
+	if err := s.Set("compositor_decorations", []byte("true")); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveTo(p, s); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LoadFrom(p); err != nil || !got.CompositorDecorations {
+		t.Fatalf("not saved: %+v %v", got.CompositorDecorations, err)
+	}
+}

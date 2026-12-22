@@ -14,6 +14,8 @@ QtObject {
     readonly property color mut: dark ? "#8b8b98" : "#55555f"
     readonly property color line: dark ? Qt.rgba(1,1,1,.06) : Qt.rgba(0,0,0,.09)
     readonly property color ring: dark ? Qt.rgba(1,1,1,.07) : Qt.rgba(0,0,0,.07)
+    readonly property int corner: appCompositorDecorations ? 0 : 20   // window corners
+    readonly property int edge: appCompositorDecorations ? 0 : 1      // window outline
     readonly property string sans: "Inter"
     readonly property string arabic: "Noto Sans Arabic"
     readonly property string mono: "JetBrains Mono"

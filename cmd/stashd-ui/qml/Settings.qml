@@ -125,6 +125,7 @@ Item {
                     }
                 }
                 Row2 { label: "Compact rows"; Toggle { checked: s.compact_mode; onToggled: (v) => set("compact_mode", v) } }
+                Row2 { label: "Let the desktop draw this window's border, corners and shadow"; Toggle { checked: s.compositor_decorations; onToggled: (v) => set("compositor_decorations", v) } }
             }
 
             // ---- Shortcuts ----
