@@ -33,7 +33,12 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           VERSION="${TAG#v}"
-          sed -i "s/^pkgver=.*/pkgver=$VERSION/; s/^pkgrel=.*/pkgrel=1/" packaging/aur/stashd/PKGBUILD
+          # Not updpkgsums: it leaves the source tarball behind, the action commits
+          # it, and the AUR rejects files over 488 KiB.
+          curl -fsSL -o "$RUNNER_TEMP/source.tar.gz" "https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$TAG.tar.gz"
+          SUM="$(sha256sum "$RUNNER_TEMP/source.tar.gz" | cut -d' ' -f1)"
+          sed -i "s/^pkgver=.*/pkgver=$VERSION/; s/^pkgrel=.*/pkgrel=1/; s/^sha256sums=.*/sha256sums=('$SUM')/" packaging/aur/stashd/PKGBUILD
+          grep -qx "sha256sums=('$SUM')" packaging/aur/stashd/PKGBUILD
 
       # No test build here: the action's container has none of the makedepends
       # (go, just), and the deb/rpm jobs already built this tag from source.
@@ -44,7 +49,7 @@ jobs:
           pkgname: stashd
           pkgbuild: ./packaging/aur/stashd/PKGBUILD
           assets: ./packaging/aur/stashd/stashd.install
-          updpkgsums: true
+          updpkgsums: false
           test: false
           commit_username: d7omdev
           commit_email: hello@d7om.dev
