@@ -92,7 +92,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           mkdir -p build dist
           go build -trimpath -buildmode=pie -mod=readonly -ldflags "-s -w -X main.version=$VERSION" -o build/stashd ./cmd/stashd
-          go build -trimpath -buildmode=pie -mod=readonly -ldflags "-s -w" -o build/stashd-ui ./cmd/stashd-ui
+          go build -trimpath -buildmode=pie -mod=readonly -ldflags "-s -w -X main.version=$VERSION" -o build/stashd-ui ./cmd/stashd-ui
           VERSION="$VERSION" GOARCH=amd64 nfpm package -p deb -f packaging/nfpm.yaml -t dist/
 
       - name: Attach to the draft release
@@ -146,7 +146,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           mkdir -p build dist
           go build -trimpath -buildmode=pie -mod=readonly -ldflags "-s -w -X main.version=$VERSION" -o build/stashd ./cmd/stashd
-          go build -trimpath -buildmode=pie -mod=readonly -ldflags "-s -w" -o build/stashd-ui ./cmd/stashd-ui
+          go build -trimpath -buildmode=pie -mod=readonly -ldflags "-s -w -X main.version=$VERSION" -o build/stashd-ui ./cmd/stashd-ui
           VERSION="$VERSION" GOARCH=amd64 nfpm package -p rpm -f packaging/nfpm.yaml -t dist/
 
       - name: Attach to the draft release

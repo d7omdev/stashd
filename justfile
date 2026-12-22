@@ -1,5 +1,5 @@
 # Stashd tasks. Packagers: just build && just install "$pkgdir" /usr
-version := `git describe --tags --always --dirty 2>/dev/null || echo 0.1.0-dev`
+version := `git describe --tags --always --dirty 2>/dev/null || echo 0.1.1-dev`
 goflags := env("GOFLAGS", "-trimpath -buildmode=pie -mod=readonly -modcacherw")
 
 default: build
@@ -8,7 +8,7 @@ default: build
 build ver=version:
     mkdir -p build
     go build {{goflags}} -ldflags '-s -w -X main.version={{ver}}' -o build/stashd ./cmd/stashd
-    go build {{goflags}} -ldflags '-s -w' -o build/stashd-ui ./cmd/stashd-ui
+    go build {{goflags}} -ldflags '-s -w -X main.version={{ver}}' -o build/stashd-ui ./cmd/stashd-ui
 
 # Fast local build that reuses the cached Qt bindings
 fast:
@@ -63,7 +63,7 @@ uninstall destdir="" prefix="/usr/local":
 
 
 # .deb and .rpm into dist/ (needs nfpm)
-package ver="0.1.0":
+package ver="0.1.1":
     mkdir -p dist
     VERSION={{ver}} GOARCH=`go env GOARCH` nfpm package -p deb -f packaging/nfpm.yaml -t dist/
     VERSION={{ver}} GOARCH=`go env GOARCH` nfpm package -p rpm -f packaging/nfpm.yaml -t dist/

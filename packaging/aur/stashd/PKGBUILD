@@ -1,7 +1,7 @@
 # Maintainer: D7OM <hello@d7om.dev>
 pkgname=stashd
-pkgver=0.1.0
-pkgrel=2
+pkgver=0.1.1
+pkgrel=1
 pkgdesc="Fast native clipboard manager with a popup at the cursor (formerly clipse-gui)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/d7omdev/stashd"

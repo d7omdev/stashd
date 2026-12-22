@@ -10,7 +10,8 @@ import (
 	"github.com/d7omdev/stashd/internal/state"
 )
 
-const version = "0.1.0-dev"
+// version is set with -ldflags at release time.
+var version = "0.1.1-dev"
 
 // publishSettings sends everything the Settings page shows to QML as one JSON string.
 func (a *app) publishSettings() {
@@ -102,6 +103,7 @@ func setAutostart(on bool) error {
 func (a *app) setUIPrefs(p settings.Settings) {
 	a.setProp("appHoverSelect", p.HoverToSelect)
 	a.setProp("appCompact", p.CompactMode)
+	a.setProp("appCompositorDecorations", p.CompositorDecorations)
 	a.setProp("appProtectPinned", p.ProtectPinnedItems)
 	a.setProp("appOpenLinks", p.OpenLinksWithBrowser)
 	a.setProp("appOpenOnSpace", p.OpenOnSpace)
