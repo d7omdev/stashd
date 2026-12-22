@@ -18,7 +18,7 @@
   <img src="https://img.shields.io/badge/platform-Linux-informational" alt="Linux">
 </p>
 
-![Stashd: the popup at the cursor with search highlighting, then the window with bulk select, the pinned filter, image preview, theme and accent, and settings](docs/demo.gif)
+![Stashd in motion: the popup opening at the cursor, filtering as you type and pasting, then search, bulk delete, image preview, themes and accent colours, and the password-manager setting](docs/demo.webp)
 
 ## Features
 

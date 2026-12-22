@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -27,7 +28,7 @@ func main() {
 	}
 	defer s.Close()
 	now := time.Now()
-	img := filepath.Join(filepath.Dir(db), "screenshot-2026-12-20-1832.png")
+	img := filepath.Join(filepath.Dir(db), "aurora-wallpaper.png")
 	writeShot(img)
 	items := []struct {
 		v, app string
@@ -35,18 +36,18 @@ func main() {
 		pin    bool
 		file   string
 	}{
-		{"ssh d7om@ssh.d7om.dev -o ProxyCommand='cloudflared access ssh --hostname %h'", "Kitty", 5 * time.Hour, false, ""},
-		{"open.spotify.com/playlist/1H56B9MsX96TgnlVNHpjTE", "Zen", 3 * time.Hour, false, ""},
-		{"SELECT id, title, created_at FROM clips WHERE pinned = 1 ORDER BY created_at DESC;", "Zed", 2 * time.Hour, false, ""},
-		{"Thanks for the quick reply. I can start on the 4th of January, happy to do a call this week.", "Thunderbird", time.Hour, true, ""},
-		{"~/workspace/apps/clipse-gui/clipse_gui/ui/list_row.py", "Nautilus", 40 * time.Minute, false, ""},
-		{"#8B5CF6", "Figma", 24 * time.Minute, false, ""},
-		{"~/Documents/atum-changes-2026-12-20.pdf", "Nautilus", 30 * time.Minute, false, ""},
-		{"~/workspace/apps/stashd", "Nautilus", 28 * time.Minute, false, ""},
-		{"📷 screenshot-2026-12-20-1832.png", "Grim", 11 * time.Minute, false, img},
-		{"hyprctl dispatch exec '[float; size 420 520] clipse-gui'", "Kitty", 6 * time.Minute, true, ""},
-		{"https://github.com/d7omdev/clipse-gui/releases/tag/v0.10.0", "Zen", 2 * time.Minute, false, ""},
-		{"اتفقنا نتقابل بكرة الساعة ٨ عند المكتب، هات اللابتوب معاك", "WhatsApp", 10 * time.Second, false, ""},
+		{"docker compose up -d --build && docker compose logs -f web", "Kitty", 5 * time.Hour, false, ""},
+		{"SELECT id, title, created_at FROM posts WHERE draft = 0 ORDER BY created_at DESC;", "Zed", 4 * time.Hour, false, ""},
+		{"https://en.wikipedia.org/wiki/Clipboard_(computing)", "Firefox", 3 * time.Hour, false, ""},
+		{"Hi Sam, thanks for the quick reply. Tuesday at 3 works for me, talk then!", "Thunderbird", 2 * time.Hour, true, ""},
+		{`{"name":"aurora","version":"2.1.0","private":true,"theme":{"accent":"#FF5C8A","mode":"dark"},"tags":["demo","launch"]}`, "Zed", time.Hour, false, ""},
+		{"~/Documents/invoice-0042.pdf", "Nautilus", 48 * time.Minute, false, ""},
+		{"~/Projects/aurora", "Nautilus", 35 * time.Minute, false, ""},
+		{"#FF5C8A", "Figma", 21 * time.Minute, false, ""},
+		{"📷 " + filepath.Base(img), "Grim", 14 * time.Minute, false, img},
+		{"git rebase -i HEAD~3 && git push --force-with-lease", "Kitty", 8 * time.Minute, true, ""},
+		{"https://github.com/d7omdev/stashd", "Firefox", 3 * time.Minute, false, ""},
+		{"Standup moved to 10:30, bring the launch checklist", "Slack", 20 * time.Second, false, ""},
 	}
 	var clips []store.Clip
 	for i, it := range items {
@@ -64,28 +65,47 @@ func main() {
 	fmt.Println("seeded", len(clips), "clips into", db)
 }
 
+// writeShot draws a layered dusk landscape, so previews have something to show.
 func writeShot(path string) {
-	w, h := 320, 200
+	const w, h = 1280, 800
 	im := image.NewRGBA(image.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			f := float64(x+y) / float64(w+h)
-			im.Set(x, y, color.RGBA{uint8(43 - 24*f), uint8(33 - 7*f), uint8(64 - 18*f), 255})
-		}
+	mix := func(a, b color.RGBA, f float64) color.RGBA {
+		f = min(max(f, 0), 1)
+		l := func(x, y uint8) uint8 { return uint8(float64(x) + (float64(y)-float64(x))*f) }
+		return color.RGBA{l(a.R, b.R), l(a.G, b.G), l(a.B, b.B), 255}
 	}
-	box := func(x0, y0, x1, y1 int, c color.RGBA) {
-		for y := y0; y < y1; y++ {
-			for x := x0; x < x1; x++ {
-				im.Set(x, y, c)
+	top, mid, low := color.RGBA{44, 38, 110, 255}, color.RGBA{226, 82, 140, 255}, color.RGBA{255, 190, 120, 255}
+	sun := color.RGBA{255, 240, 200, 255}
+	ridges := []struct {
+		base, amp, freq, phase float64
+		c                      color.RGBA
+	}{
+		{500, 60, 0.006, 0.4, color.RGBA{150, 62, 132, 255}},
+		{580, 70, 0.0085, 2.1, color.RGBA{92, 44, 116, 255}},
+		{670, 55, 0.011, 4.0, color.RGBA{44, 28, 82, 255}},
+	}
+	for x := range w {
+		fx := float64(x)
+		for y := range h {
+			fy := float64(y)
+			c := mix(top, mid, fy/330)
+			if fy > 330 {
+				c = mix(mid, low, (fy-330)/200)
 			}
+			c = mix(c, sun, 95-math.Hypot(fx-840, fy-350))
+			for _, r := range ridges {
+				edge := r.base - r.amp*(math.Sin(fx*r.freq+r.phase)+0.4*math.Sin(fx*r.freq*2.7+r.phase*2))
+				c = mix(c, r.c, fy-edge)
+			}
+			im.Set(x, y, c)
 		}
 	}
-	box(24, 28, 164, 44, color.RGBA{139, 92, 246, 255})
-	box(24, 60, 264, 72, color.RGBA{90, 90, 110, 255})
-	box(24, 84, 216, 96, color.RGBA{70, 70, 90, 255})
-	box(24, 124, 132, 172, color.RGBA{34, 211, 238, 140})
-	box(144, 124, 252, 172, color.RGBA{60, 60, 80, 255})
-	f, _ := os.Create(path)
+	f, err := os.Create(path)
+	if err != nil {
+		panic(err)
+	}
 	defer f.Close()
-	png.Encode(f, im)
+	if err := png.Encode(f, im); err != nil {
+		panic(err)
+	}
 }
