@@ -43,6 +43,7 @@ jobs:
         with:
           pkgname: stashd
           pkgbuild: ./packaging/aur/stashd/PKGBUILD
+          assets: ./packaging/aur/stashd/stashd.install
           updpkgsums: true
           test: false
           commit_username: d7omdev
