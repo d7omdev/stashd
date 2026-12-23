@@ -51,6 +51,10 @@ sudo apt install ./stashd_*.deb      # Debian, Ubuntu
 sudo dnf install ./stashd-*.rpm      # Fedora
 ```
 
+**Nix and NixOS**
+
+Stashd ships a Nix flake with the package and a NixOS module. See [docs/nix.md](docs/nix.md) for adding the flake, available packages, and module options.
+
 **Start it**
 
 ```sh
