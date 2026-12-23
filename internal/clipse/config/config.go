@@ -57,6 +57,9 @@ func Init() error {
 	// Construct the path to the config directory
 	clipseDir := filepath.Join(userHome, defaultClipseDir)    // the ~/.config/clipse dir
 	configPath := filepath.Join(clipseDir, defaultConfigFile) // the path to the config.json file
+	if p := os.Getenv("STASHD_CONFIG_FILE"); p != "" {
+		configPath = p
+	}
 
 	// Does Config dir exist, if no make it.
 	_, err = os.Stat(clipseDir)
@@ -65,7 +68,7 @@ func Init() error {
 	}
 
 	// load the config from file into ClipseConfig struct
-	loadConfig(configPath)
+	loadConfig(configPath, clipseDir)
 
 	// The history path is absolute at this point. Create it if it does not exist
 	utils.HandleError(initHistoryFile())
@@ -79,7 +82,7 @@ func Init() error {
 	return nil
 }
 
-func loadConfig(configPath string) {
+func loadConfig(configPath, configDir string) {
 	_, err := os.Stat(configPath)
 
 	if os.IsNotExist(err) {
@@ -89,7 +92,6 @@ func loadConfig(configPath string) {
 		utils.HandleError(os.WriteFile(configPath, jsonData, 0644))
 	}
 
-	configDir := filepath.Dir(configPath)
 	confData, err := os.ReadFile(configPath)
 	utils.HandleError(err)
 
