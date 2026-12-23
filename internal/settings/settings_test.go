@@ -176,3 +176,17 @@ func TestCompositorDecorationsDefaultsOffAndCanBeSet(t *testing.T) {
 		t.Fatalf("not saved: %+v %v", got.CompositorDecorations, err)
 	}
 }
+
+func TestEnvFileOverrides(t *testing.T) {
+	dir := t.TempDir()
+	sp := filepath.Join(dir, "custom-settings.json")
+	cp := filepath.Join(dir, "custom-config.json")
+	t.Setenv("STASHD_SETTINGS_FILE", sp)
+	t.Setenv("STASHD_CONFIG_FILE", cp)
+	if got := Path(); got != sp {
+		t.Fatalf("Path() = %q, want %q", got, sp)
+	}
+	if got := ServiceConfigPath(); got != cp {
+		t.Fatalf("ServiceConfigPath() = %q, want %q", got, cp)
+	}
+}

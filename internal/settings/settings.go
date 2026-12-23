@@ -139,7 +139,12 @@ func Dir() string {
 	return filepath.Join(base, "stashd")
 }
 
-func Path() string { return filepath.Join(Dir(), "settings.json") }
+func Path() string {
+	if p := os.Getenv("STASHD_SETTINGS_FILE"); p != "" {
+		return p
+	}
+	return filepath.Join(Dir(), "settings.json")
+}
 
 // Load reads settings.json. Missing file or missing keys get defaults.
 func Load() (Settings, error) { return LoadFrom(Path()) }

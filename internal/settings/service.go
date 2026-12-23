@@ -22,7 +22,12 @@ type ServiceConfig struct {
 
 const day = 24 * 60 * 60
 
-func ServiceConfigPath() string { return filepath.Join(Dir(), "config.json") }
+func ServiceConfigPath() string {
+	if p := os.Getenv("STASHD_CONFIG_FILE"); p != "" {
+		return p
+	}
+	return filepath.Join(Dir(), "config.json")
+}
 
 // LoadService reads the editable fields from config.json (clipse defaults when missing).
 func LoadService(path string) (ServiceConfig, error) {

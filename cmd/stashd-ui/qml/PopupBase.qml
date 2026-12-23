@@ -85,7 +85,7 @@ Window {
         Item { id: keys; focus: true; Keys.onPressed: (e) => pw.handleKey(e) }
 
         Repeater {   // soft shadow from stacked translucent rounded rects: static, no shader
-            model: 11
+            model: appCompositorDecorations ? 0 : 11
             Rectangle {
                 readonly property int g: (index + 1) * 2
                 x: -g; y: 4 - g; width: cardW + g * 2; height: cardH + g * 2
