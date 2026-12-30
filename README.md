@@ -168,7 +168,7 @@ This copies your clipse history, pins and images, and your clipse-gui settings (
 | --- | --- |
 | Settings | `~/.config/stashd/settings.json` |
 | History limits and ignored apps | `~/.config/stashd/config.json` (`maxHistory`, `deleteAfter`, `excludedApps`, `allowDuplicates`) |
-| History | `~/.local/share/stashd/stashd.db`, with images stored as files beside it |
+| History | `~/.local/share/stashd/stashd.db`, with images in `~/.config/stashd/tmp_files` |
 
 ## Build from source
 
