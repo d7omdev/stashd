@@ -78,10 +78,12 @@ func (a *app) command(raw string) {
 		}
 	case "delete":
 		if hasRow {
-			a.afterEdit("delete", a.st.Delete([]string{r.Clip.Recorded}), true)
+			a.deleteClips([]string{r.Clip.Recorded})
 		}
 	case "deleteKeys":
-		a.afterEdit("delete", a.st.Delete(c.Keys), false)
+		a.deleteClips(c.Keys)
+	case "undo":
+		a.undoDelete()
 	case "paste", "pastePlain":
 		if hasRow {
 			a.pasteRow(r, c.Op == "pastePlain")

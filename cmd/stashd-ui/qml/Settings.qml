@@ -155,6 +155,7 @@ Item {
                 Heading { text: "Organise" }
                 Row2 { label: "Pin or unpin"; Value { text: "Ctrl+P" } }
                 Row2 { label: "Delete a clip or the selection"; Value { text: "Del" } }
+                Row2 { label: "Undo a delete"; Value { text: "Ctrl+Z" } }
                 Row2 { label: "Select several clips"; Value { text: "Shift+↑ ↓  Shift+click" } }
                 Row2 { label: "Mark or unmark one clip"; Value { text: "Insert  Alt+Space" } }
                 Row2 { label: "Select all"; Value { text: "Ctrl+A" } }

@@ -126,7 +126,8 @@ Add a custom shortcut in the system keyboard settings and set its command to `st
 | `Shift+Space` preview (find, format JSON, zoom images) | | yes |
 | `Ctrl+P` pin or unpin | | yes |
 | `Shift+↑` `Shift+↓`, `Insert` or `Alt+Space` to select several, `Ctrl+A` for all | | yes |
-| `Del` delete the clip or the selection (asks first) | | yes |
+| `Del` delete the clip, or the selection (asks first) | | yes |
+| `Ctrl+Z` undo a delete, for 8 seconds | | yes |
 
 Open the Settings page with `stashd settings` or the gear in the window.
 

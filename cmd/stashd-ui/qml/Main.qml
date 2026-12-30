@@ -138,6 +138,12 @@ Window {
             }
         }
 
+        UndoToast {
+            z: 5; th: theme; count: appUndoCount
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: foot.top; bottomMargin: 12 }
+            onUndo: theme.send({ op: "undo" })
+        }
+
         FooterHints {
             id: foot
             th: theme
@@ -208,6 +214,7 @@ Window {
             else if (e.key === Qt.Key_Tab) theme.send({ op: "kind", kind: appKind === "pinned" ? "all" : "pinned" })
             else if (e.key === Qt.Key_F && ctrl) { search.forceActiveFocus(); search.selectAll() }
             else if (e.key === Qt.Key_P && ctrl) act("pin", {})
+            else if (e.key === Qt.Key_Z && ctrl && appUndoCount > 0) theme.send({ op: "undo" })
             // In the search text Del edits, unless there is nothing after the cursor to delete
             else if (e.key === Qt.Key_Delete && !(search.activeFocus && (search.selectedText || search.cursorPosition < search.text.length))) win.askDelete()
             else if (e.key === Qt.Key_Escape) {

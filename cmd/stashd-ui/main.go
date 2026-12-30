@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	qt "github.com/mappu/miqt/qt6"
 	"github.com/mappu/miqt/qt6/qml"
@@ -37,6 +38,8 @@ type app struct {
 	prefs      settings.Settings
 	preview    view.Row // clip shown in the preview page
 	openSerial int
+	undo       []store.Deleted // clips Ctrl+Z puts back
+	undoTimer  *time.Timer     // forgets them
 
 	mu      sync.Mutex
 	waiters []chan string // UI-socket clients waiting for the first frame
@@ -92,6 +95,7 @@ func main() {
 	a.setUIPrefs(prefs)
 	a.setProp("appOpenSettings", *openSettings)
 	a.setProp("appKind", "")
+	a.setProp("appUndoCount", 0)
 	a.setProp("appPreviewJson", "")
 	a.setProp("appSettingsScroll", os.Getenv("STASHD_SETTINGS_SCROLL") != "")
 	a.prefs = prefs

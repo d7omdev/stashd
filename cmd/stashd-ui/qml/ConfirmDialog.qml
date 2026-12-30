@@ -18,7 +18,7 @@ Rectangle {
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18 }
             spacing: 6
             Text { text: dlg.many ? "Delete " + dlg.count + " clips?" : "Delete this pinned clip?"; color: th.fg; font { family: th.sans; pixelSize: 14; weight: Font.DemiBold } }
-            Text { width: parent.width; text: dlg.many ? "The selected clips will be removed, pinned ones included. This can't be undone." : "Pinned clips are kept on purpose. This can't be undone."; color: th.mut; wrapMode: Text.Wrap; font { family: th.sans; pixelSize: 12 } }
+            Text { width: parent.width; text: dlg.many ? "The selected clips will be removed, pinned ones included." : "Pinned clips are kept on purpose."; color: th.mut; wrapMode: Text.Wrap; font { family: th.sans; pixelSize: 12 } }
         }
         Row {
             anchors { right: parent.right; bottom: parent.bottom; margins: 14 }
