@@ -29,6 +29,11 @@
   </replaces>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.0" date="2026-12-30">
+      <description>
+        <p>Undo deletes with Ctrl+Z, images named after the window they came from, and important fixes for lost clips and for privacy on X11.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-22">
       <description><p>New setting: let the desktop draw the main window's border, corners and shadow.</p></description>
     </release>
