@@ -39,9 +39,6 @@ func ReadJSONHistory(path string) ([]ClipboardItem, error) {
 	return data.ClipboardHistory, nil
 }
 
-// IsDuplicate exposes upstream's duplicate rule (same text, or same image identifier).
-func IsDuplicate(a, b ClipboardItem) bool { return isItemDuplicate(a, b) }
-
 // Stashd addition: upstream hard-codes ~/.config/clipse and clipse.log. These
 // are variables so Stashd can use ~/.config/stashd without touching Init.
 var (

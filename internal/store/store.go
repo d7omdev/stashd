@@ -3,6 +3,7 @@
 package store
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -14,7 +15,8 @@ import (
 	"github.com/d7omdev/stashd/internal/clipse/config"
 	"github.com/d7omdev/stashd/internal/clipse/utils"
 	"github.com/d7omdev/stashd/internal/kind"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // Clip is a stored item with the extra metadata the UI needs.
@@ -81,18 +83,80 @@ func Open(path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)")
+	if err := makePrivate(path); err != nil {
+		return nil, err
+	}
+	// immediate: transactions here read before they write, and SQLite fails that
+	// upgrade with SQLITE_BUSY (ignoring busy_timeout) when another process wrote in between.
+	db, err := sql.Open("sqlite", "file:"+path+"?_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=secure_delete(1)")
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(schema); err != nil {
+	if err := initSchema(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("init schema: %w", err)
 	}
 	return &Store{db: db, now: time.Now}, nil
 }
 
+// initSchema retries while the database is busy: switching a new file to WAL
+// ignores busy_timeout, so processes creating it together would fail.
+func initSchema(db *sql.DB) error {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		_, err := db.Exec(schema)
+		var e *sqlite.Error
+		if !errors.As(err, &e) || e.Code()&0xff != sqlite3.SQLITE_BUSY || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func (s *Store) Close() error { return s.db.Close() }
+
+// makePrivate creates the database readable by the user only, and tightens files
+// from versions that used the default umask. SQLite gives new -wal and -shm files the same mode.
+func makePrivate(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	f.Close()
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		if err := os.Chmod(p, 0o600); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+// flushDeleted empties the write-ahead log, which otherwise keeps the text of deleted clips.
+func (s *Store) flushDeleted() {
+	var busy, frames, done int
+	if err := s.db.QueryRow(`PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &frames, &done); err != nil {
+		utils.LogERROR("wal checkpoint: " + err.Error())
+	} else if busy != 0 {
+		utils.LogERROR("wal checkpoint: database busy, deleted text stays in the log until the next one")
+	}
+}
+
+// PurgeOldDeleted rewrites a database from before secure_delete once, so clips
+// deleted back then are really gone. user_version records that it ran.
+func (s *Store) PurgeOldDeleted() error {
+	var v int
+	if err := s.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil || v >= 1 {
+		return err
+	}
+	if _, err := s.db.Exec(`VACUUM`); err != nil {
+		return err
+	}
+	if _, err := s.db.Exec(`PRAGMA user_version = 1`); err != nil {
+		return err
+	}
+	s.flushDeleted()
+	return nil
+}
 
 func (s *Store) source() string {
 	if s.SourceApp == nil {
@@ -159,7 +223,7 @@ func (s *Store) insert(c Clip, applyRules bool) error {
 	return nil
 }
 
-// duplicates finds rows that clipse would treat as the same item.
+// duplicates finds rows with the same text, or whose image file has the same bytes.
 func duplicates(tx *sql.Tx, item config.ClipboardItem) ([]Clip, error) {
 	var rows *sql.Rows
 	var err error
@@ -172,16 +236,36 @@ func duplicates(tx *sql.Tx, item config.ClipboardItem) ([]Clip, error) {
 		return nil, err
 	}
 	all, err := scan(rows)
-	if err != nil {
-		return nil, err
+	if err != nil || item.FilePath == "null" {
+		return all, err
 	}
-	out := all[:0]
+	var out []Clip
 	for _, c := range all {
-		if config.IsDuplicate(c.item(), item) {
+		if sameFile(c.FilePath, item.FilePath) {
 			out = append(out, c)
 		}
 	}
 	return out, nil
+}
+
+func sameFile(a, b string) bool {
+	if a == b {
+		return true
+	}
+	sa, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	sb, err := os.Stat(b)
+	if err != nil || sa.Size() != sb.Size() {
+		return false
+	}
+	da, err := os.ReadFile(a)
+	if err != nil {
+		return false
+	}
+	db, err := os.ReadFile(b)
+	return err == nil && bytes.Equal(da, db)
 }
 
 // prune applies MaxAge and MaxItems to unpinned rows and returns image files to delete.
@@ -236,6 +320,7 @@ func (s *Store) Prune() error {
 		return err
 	}
 	removeFiles(files)
+	s.flushDeleted()
 	return nil
 }
 
@@ -301,6 +386,7 @@ func (s *Store) Delete(timeStamps []string) error {
 			files = append(files, fp)
 		}
 	}
+	s.flushDeleted()
 	return nil
 }
 
@@ -330,6 +416,7 @@ func (s *Store) Clear(clearType string) error {
 		return err
 	}
 	removeFiles(files)
+	s.flushDeleted()
 	return nil
 }
 

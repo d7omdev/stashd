@@ -1,8 +1,11 @@
 package store
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -87,7 +90,7 @@ func TestDuplicateTextMovesToTopAndKeepsPin(t *testing.T) {
 	}
 }
 
-func TestDuplicateImageByIdentifierDeletesOldFile(t *testing.T) {
+func TestDuplicateImageDeletesOldFile(t *testing.T) {
 	s := open(t)
 	dir := t.TempDir()
 	old := filepath.Join(dir, "1234-20261220.png")
@@ -256,5 +259,148 @@ func TestDefaultPath(t *testing.T) {
 	t.Setenv("STASHD_DB", "/x/y.db")
 	if got := DefaultPath(); got != "/x/y.db" {
 		t.Errorf("override: %s", got)
+	}
+}
+
+func TestDifferentImagesOfEqualSizeAreKept(t *testing.T) {
+	s := open(t)
+	dir := t.TempDir()
+	for i, body := range []string{"abc", "xyz"} {
+		name := fmt.Sprintf("3-%d.png", i)
+		os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600)
+		add(t, s, "📷 "+name, filepath.Join(dir, name))
+	}
+	if got := values(t, s); len(got) != 2 {
+		t.Fatalf("a different image was dropped as a duplicate: %q", got)
+	}
+}
+
+func TestConcurrentWritersLoseNothing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.db")
+	const writers, each = 4, 50
+	var wg sync.WaitGroup
+	for w := range writers {
+		s, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range each {
+				v := fmt.Sprintf("%d-%d", w, i)
+				if err := s.Add(config.ClipboardItem{Value: v, Recorded: v}); err != nil {
+					t.Errorf("add %s: %v", v, err)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func onDisk(t *testing.T, path, text string) bool {
+	t.Helper()
+	for _, p := range []string{path, path + "-wal"} {
+		b, err := os.ReadFile(p)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if bytes.Contains(b, []byte(text)) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestDeletedTextLeavesTheDisk(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for name, remove := range map[string]func() error{
+		"delete": func() error { return s.Delete([]string{"r"}) },
+		"clear":  func() error { return s.Clear("all") },
+		"prune": func() error {
+			s.Rules.MaxAge = time.Nanosecond
+			defer func() { s.Rules.MaxAge = 0 }()
+			return s.Prune()
+		},
+	} {
+		if err := s.Add(config.ClipboardItem{Value: "hunter2-secret", Recorded: "r"}); err != nil {
+			t.Fatal(err)
+		}
+		if !onDisk(t, path, "hunter2-secret") {
+			t.Fatal("test is broken: the clip never reached the disk")
+		}
+		if err := remove(); err != nil {
+			t.Fatal(err)
+		}
+		if onDisk(t, path, "hunter2-secret") {
+			t.Errorf("%s left the text on disk", name)
+		}
+	}
+}
+
+func TestPurgeOldDeleted(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	add(t, s, "keep me", "")
+	add(t, s, "hunter2-secret", "")
+	s.db.SetMaxOpenConns(1) // the pragma below is per connection
+	if _, err := s.db.Exec(`PRAGMA secure_delete = 0; DELETE FROM clips WHERE value = 'hunter2-secret'`); err != nil {
+		t.Fatal(err)
+	}
+	if !onDisk(t, path, "hunter2-secret") {
+		t.Fatal("test is broken: the old version should leave the text behind")
+	}
+	if err := s.PurgeOldDeleted(); err != nil {
+		t.Fatal(err)
+	}
+	if onDisk(t, path, "hunter2-secret") || !eq(values(t, s), []string{"keep me"}) {
+		t.Fatalf("purge failed, clips now %q", values(t, s))
+	}
+}
+
+func TestDatabaseIsPrivate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.db")
+	os.WriteFile(path, nil, 0o644) // as created by older versions
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	add(t, s, "x", "")
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		if st, err := os.Stat(p); err != nil || st.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v %v", filepath.Base(p), st, err)
+		}
+	}
+}
+
+// On first run the daemon, a capture process and the window can all create the database at once.
+func TestConcurrentFirstOpen(t *testing.T) {
+	for range 20 {
+		path := filepath.Join(t.TempDir(), "s.db")
+		var wg sync.WaitGroup
+		for range 6 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				s, err := Open(path)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				s.Close()
+			}()
+		}
+		wg.Wait()
 	}
 }
