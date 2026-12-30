@@ -277,3 +277,14 @@ func TestStoreJPEGWithoutJFIFHeader(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestImageIsNamedAfterItsWindow(t *testing.T) {
+	e := newEnv(t)
+	os.WriteFile(filepath.Join(e.dir, "fakebin", "hyprctl"), []byte("#!/bin/sh\necho '{\"class\":\"zen\",\"title\":\"Pull requests — Zen Browser\"}'\n"), 0o755)
+	var buf bytes.Buffer
+	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 4, 4)))
+	e.run(buf.Bytes(), []string{"HYPRLAND_INSTANCE_SIGNATURE=x"}, "store")
+	if got := e.list(); len(got) != 1 || got[0].Value != "Pull requests" || got[0].Kind != "image" {
+		t.Fatalf("got %+v", got)
+	}
+}

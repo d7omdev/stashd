@@ -1,6 +1,10 @@
 package view
 
 import (
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -91,5 +95,29 @@ func TestImageURLIsEscaped(t *testing.T) {
 	rows := Build([]store.Clip{{Kind: kind.Image, FilePath: "/tmp/my pics/a#1.png", CreatedAt: now}}, Filter{}, now)
 	if got := rows[0].ImageURL; got != "file:///tmp/my%20pics/a%231.png" {
 		t.Fatalf("image url %q", got)
+	}
+}
+
+func TestImageTitles(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.png")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	png.Encode(f, image.NewRGBA(image.Rect(0, 0, 40, 30)))
+	f.Close()
+	now := time.Now()
+	clip := func(v string) store.Clip {
+		return store.Clip{Value: v, FilePath: path, Kind: kind.Image, SourceApp: "Zen", CreatedAt: now}
+	}
+	rows := Build([]store.Clip{clip("📷 84-1.png"), clip("Pull requests")}, Filter{}, now)
+	if rows[0].Title != "Image 40 × 30" || rows[0].Meta != "Zen · now" {
+		t.Errorf("unnamed: %q, %q", rows[0].Title, rows[0].Meta)
+	}
+	if rows[1].Title != "Pull requests" || rows[1].Meta != "Zen · now · 40 × 30" {
+		t.Errorf("named: %q, %q", rows[1].Title, rows[1].Meta)
+	}
+	if got := Build([]store.Clip{clip("Pull requests")}, Filter{Query: "pull"}, now); len(got) != 1 {
+		t.Error("search should find an image by name")
 	}
 }

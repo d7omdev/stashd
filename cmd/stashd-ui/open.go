@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/d7omdev/stashd/internal/kind"
 	"github.com/d7omdev/stashd/internal/preview"
 	"github.com/d7omdev/stashd/internal/view"
 )
@@ -19,6 +20,9 @@ func (a *app) publishPreview(flash string) {
 	heading := map[string]string{"text": "Text", "url": "Link", "code": "Code", "image": "Image", "path": "Path", "color": "Colour"}[string(r.Clip.Kind)]
 	if heading == "" {
 		heading = "Text"
+	}
+	if r.Clip.Kind == kind.Image {
+		heading = r.Title
 	}
 	meta := []string{}
 	for _, part := range strings.Split(r.Meta, " · ") { // "Kitty · 2m · 3 lines": keep app and age

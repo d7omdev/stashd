@@ -17,7 +17,8 @@ func TestTitle(t *testing.T) {
 	}{
 		{store.Clip{Value: "hello\n  world", FilePath: "null"}, "hello world"},
 		{store.Clip{Value: "a_b", FilePath: "null"}, "a__b"},
-		{store.Clip{Value: "x", FilePath: "/tmp/i.png", SourceApp: "Grim"}, "Image from Grim"},
+		{store.Clip{Value: "📷 1-2.png", FilePath: "/tmp/i.png", SourceApp: "Grim"}, "Image from Grim"},
+		{store.Clip{Value: "Pull requests", FilePath: "/tmp/i.png", SourceApp: "Zen"}, "Pull requests"},
 		{store.Clip{Value: "   ", FilePath: "null"}, "(blank)"},
 		{store.Clip{Value: "keep", FilePath: "null", Pinned: true}, "📌 keep"},
 	}

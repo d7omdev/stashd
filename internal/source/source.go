@@ -36,6 +36,26 @@ func Window() (class, title string) {
 // Name is the short app name shown on a clip: from the class where possible, else the title.
 func Name(class, title string) string { return Pretty(firstNonEmpty(class, title)) }
 
+// ImageName names an image after the window it was copied from, without the
+// trailing app name ("Pull requests — Zen Browser"). "" when that says no more than the app.
+func ImageName(class, title string) string {
+	title = strings.Join(strings.Fields(title), " ")
+	app := strings.ToLower(Name(class, ""))
+	if app == "" || title == "" {
+		return title
+	}
+	for _, sep := range []string{" — ", " – ", " - "} {
+		if i := strings.LastIndex(title, sep); i > 0 && strings.Contains(strings.ToLower(title[i:]), app) {
+			title = title[:i]
+			break
+		}
+	}
+	if strings.EqualFold(title, app) || strings.EqualFold(title, app+" browser") {
+		return ""
+	}
+	return title
+}
+
 // Pretty turns "org.mozilla.firefox" / "kitty" into "Firefox" / "Kitty".
 func Pretty(s string) string {
 	s = strings.TrimSpace(s)

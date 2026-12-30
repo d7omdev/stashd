@@ -139,7 +139,7 @@ func (a *app) formatPreview() {
 
 func (a *app) pasteRow(r view.Row, plain bool) {
 	img := ""
-	if r.Clip.FilePath != "null" && !plain {
+	if r.Clip.FilePath != "null" { // an image has no plain-text form
 		img = r.Clip.FilePath
 	}
 	text := r.Clip.Value

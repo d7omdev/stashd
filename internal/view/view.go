@@ -5,8 +5,13 @@ package view
 
 import (
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"net/url"
+	"os"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -58,7 +63,15 @@ func Build(clips []store.Clip, f Filter, now time.Time) []Row {
 		parts = append(parts, Ago(c.CreatedAt, now))
 		if c.Kind == kind.Image {
 			r.ImageURL = (&url.URL{Scheme: "file", Path: c.FilePath}).String()
-			r.Title = "Image"
+			size := imageSize(c.FilePath)
+			if name := c.ImageName(); name != "" {
+				r.Title, r.RTL = Title(name), IsRTL(name)
+				if size != "" {
+					parts = append(parts, size)
+				}
+			} else {
+				r.Title, r.RTL = strings.TrimSpace("Image "+size), false
+			}
 		} else if lines > 1 {
 			parts = append(parts, fmt.Sprintf("%d lines", lines))
 		}
@@ -72,6 +85,27 @@ func Build(clips []store.Clip, f Filter, now time.Time) []Row {
 		}
 	}
 	return rows
+}
+
+var imageSizes sync.Map // path -> "1280 × 720"; image files never change once stored
+
+// imageSize reads the dimensions from the file's header, "" when it can't.
+func imageSize(path string) string {
+	if v, ok := imageSizes.Load(path); ok {
+		return v.(string)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	c, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return ""
+	}
+	size := fmt.Sprintf("%d × %d", c.Width, c.Height)
+	imageSizes.Store(path, size)
+	return size
 }
 
 func matches(c store.Clip, q string) bool {

@@ -185,6 +185,7 @@ func runStore() error {
 		return skipClip(reason)
 	}
 	s.SourceApp = func() string { return source.Name(class, title) }
+	s.ImageName = source.ImageName(class, title)
 	handlers.StoreWLData() // clipse: reads stdin, detects text/PNG/JPEG, saves images, calls AddClipboardItem
 	ipc.Notify(ipc.SocketPath())
 	return nil

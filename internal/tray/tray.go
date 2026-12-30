@@ -35,13 +35,17 @@ const MaxItems = 50
 
 // Title is how a clip reads in the menu: one line, at most 48 characters.
 func Title(c store.Clip) string {
+	s := c.Value
 	if c.FilePath != "" && c.FilePath != "null" {
+		s = c.ImageName()
+	}
+	if s == "" && c.FilePath != "" && c.FilePath != "null" {
 		if c.SourceApp != "" {
 			return "Image from " + c.SourceApp
 		}
 		return "Image"
 	}
-	s := strings.Join(strings.Fields(c.Value), " ")
+	s = strings.Join(strings.Fields(s), " ")
 	if s == "" {
 		s = "(blank)"
 	}

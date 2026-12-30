@@ -31,6 +31,14 @@ type Clip struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
+// ImageName is the name an image was given, or "" when it only has clipse's file label.
+func (c Clip) ImageName() string {
+	if strings.HasPrefix(c.Value, "📷 ") {
+		return ""
+	}
+	return c.Value
+}
+
 func (c Clip) item() config.ClipboardItem {
 	return config.ClipboardItem{Value: c.Value, Recorded: c.Recorded, FilePath: c.FilePath, Pinned: c.Pinned}
 }
@@ -47,6 +55,8 @@ type Store struct {
 	Rules Rules
 	// SourceApp, when set, names the app a new clip came from.
 	SourceApp func() string
+	// ImageName, when set, is stored as the value of a new image, so search finds it.
+	ImageName string
 	now       func() time.Time
 }
 
@@ -172,6 +182,9 @@ func (s *Store) Add(item config.ClipboardItem) error {
 	}
 	if item.Value == "" && item.FilePath == "null" {
 		return nil
+	}
+	if item.FilePath != "null" && s.ImageName != "" {
+		item.Value = s.ImageName
 	}
 	now := s.now()
 	if item.Recorded == "" {
