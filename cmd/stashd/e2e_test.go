@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/color"
+	"image/jpeg"
 	"image/png"
 	"net"
 	"os"
@@ -25,13 +26,25 @@ type env struct {
 	dir string
 }
 
+var testBin string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "stashd-test")
+	if err != nil {
+		panic(err)
+	}
+	testBin = filepath.Join(dir, "stashd")
+	if out, err := exec.Command("go", "build", "-o", testBin, ".").CombinedOutput(); err != nil {
+		panic(string(out))
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	dir := t.TempDir()
-	bin := filepath.Join(dir, "stashd")
-	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
 	home := filepath.Join(dir, "home")
 	os.MkdirAll(home, 0o700)
 	e := []string{
@@ -39,7 +52,7 @@ func newEnv(t *testing.T) *env {
 		"XDG_RUNTIME_DIR=" + dir, "PATH=" + filepath.Join(dir, "fakebin") + ":" + os.Getenv("PATH"),
 	}
 	os.MkdirAll(filepath.Join(dir, "fakebin"), 0o700)
-	return &env{t: t, bin: bin, env: e, dir: dir}
+	return &env{t: t, bin: testBin, env: e, dir: dir}
 }
 
 func (e *env) run(stdin []byte, extra []string, args ...string) string {
@@ -171,5 +184,96 @@ sleep 30
 	json.NewDecoder(l).Decode(&reply)
 	if len(reply.Clips) != 1 || reply.Clips[0].Value != "from daemon" {
 		t.Fatalf("list via socket: %+v", reply)
+	}
+}
+
+// Without a readable ignore list nothing may be recorded, but the history stays usable.
+func TestBrokenConfigPausesRecordingAndKeepsHistory(t *testing.T) {
+	e := newEnv(t)
+	path := filepath.Join(e.dir, "home", ".config", "stashd", "config.json")
+	e.run([]byte("before"), nil, "store")
+	good, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(path, []byte(`{"maxHistory": 100,}`), 0o600)
+	e.run([]byte("while broken"), nil, "store")
+	if out := e.run(nil, nil, "list"); !strings.Contains(out, "before") || strings.Contains(out, "while broken") || !strings.Contains(out, "config.json") {
+		t.Fatalf("list with a broken config:\n%s", out)
+	}
+	os.WriteFile(path, good, 0o600)
+	e.run([]byte("after"), nil, "store")
+	if got := e.list(); len(got) != 2 || got[0].Value != "after" || got[1].Value != "before" {
+		t.Fatalf("after fixing it: %+v", got)
+	}
+}
+
+func TestDaemonNotifiesAboutBrokenConfig(t *testing.T) {
+	e := newEnv(t)
+	dir := filepath.Join(e.dir, "home", ".config", "stashd")
+	os.MkdirAll(dir, 0o700)
+	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{`), 0o600)
+	shown := filepath.Join(e.dir, "shown")
+	os.WriteFile(filepath.Join(e.dir, "fakebin", "notify-send"), []byte("#!/bin/sh\necho \"$@\" > '"+shown+"'\n"), 0o755)
+	os.WriteFile(filepath.Join(e.dir, "fakebin", "wl-paste"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o755)
+	d := exec.Command(e.bin, "daemon")
+	d.Env = append(append([]string{}, e.env...), "WAYLAND_DISPLAY=wayland-test", "STASHD_NO_TRAY=1")
+	if err := d.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { d.Process.Signal(os.Interrupt); d.Wait() }()
+	for range 100 {
+		if b, _ := os.ReadFile(shown); strings.Contains(string(b), "stopped saving copies") {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("no notification")
+}
+
+func TestFilterOffKeepsPasswordManagerCopies(t *testing.T) {
+	e := newEnv(t)
+	e.run(nil, nil, "set", "skip_password_managers", "false")
+	e.run([]byte("kept on purpose"), []string{"CLIPBOARD_STATE=sensitive"}, "store")
+	if got := e.list(); len(got) != 1 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestIgnoreListMatchesFullWindowClass(t *testing.T) {
+	e := newEnv(t)
+	dir := filepath.Join(e.dir, "home", ".config", "stashd")
+	os.MkdirAll(dir, 0o700)
+	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"excludedApps": ["org.example.Vault"]}`), 0o600)
+	os.WriteFile(filepath.Join(e.dir, "fakebin", "hyprctl"), []byte("#!/bin/sh\necho '{\"class\":\"org.example.Vault\",\"title\":\"x\"}'\n"), 0o755)
+	e.run([]byte("secret"), []string{"HYPRLAND_INSTANCE_SIGNATURE=x"}, "store")
+	if got := e.list(); len(got) != 0 {
+		t.Fatalf("ignored app was recorded: %+v", got)
+	}
+}
+
+func TestLogAndImagesArePrivate(t *testing.T) {
+	e := newEnv(t)
+	dir := filepath.Join(e.dir, "home", ".config", "stashd")
+	os.MkdirAll(filepath.Join(dir, "tmp_files"), 0o755) // as created by older versions
+	os.WriteFile(filepath.Join(dir, "stashd.log"), nil, 0o644)
+	var buf bytes.Buffer
+	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 4, 4)))
+	e.run(buf.Bytes(), nil, "store")
+	want := map[string]os.FileMode{filepath.Join(dir, "tmp_files"): 0o700, filepath.Join(dir, "stashd.log"): 0o600, e.list()[0].FilePath: 0o600}
+	for p, mode := range want {
+		if st, err := os.Stat(p); err != nil || st.Mode().Perm() != mode {
+			t.Errorf("%s: %v %v, want %v", p, st, err, mode)
+		}
+	}
+}
+
+func TestStoreJPEGWithoutJFIFHeader(t *testing.T) {
+	e := newEnv(t)
+	var buf bytes.Buffer
+	jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 4, 4)), nil) // Go writes no JFIF marker
+	e.run(buf.Bytes(), nil, "store")
+	if got := e.list(); len(got) != 1 || got[0].Kind != "image" {
+		t.Fatalf("got %+v", got)
 	}
 }

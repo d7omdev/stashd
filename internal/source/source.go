@@ -10,8 +10,9 @@ import (
 	"github.com/d7omdev/stashd/internal/clipse/shell"
 )
 
-// App returns a short app name (window class where possible, else title).
-func App() string {
+// Window returns the focused window's class and title, unshortened. Either may be
+// empty: GNOME and KDE on Wayland don't tell, and wlrctl gives only the class.
+func Window() (class, title string) {
 	if os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") != "" {
 		if out, err := exec.Command("hyprctl", "activewindow", "-j").Output(); err == nil {
 			var w struct {
@@ -19,18 +20,21 @@ func App() string {
 				Title string `json:"title"`
 			}
 			if json.Unmarshal(out, &w) == nil {
-				return Pretty(firstNonEmpty(w.Class, w.Title))
+				return w.Class, w.Title
 			}
 		}
 	}
 	if os.Getenv("WAYLAND_DISPLAY") != "" {
-		return Pretty(shell.WLActiveWindowTitle())
+		return shell.WLActiveWindowTitle(), ""
 	}
 	if os.Getenv("DISPLAY") != "" {
-		return Pretty(shell.X11ActiveWindowTitle())
+		return shell.X11ActiveWindowClass(), shell.X11ActiveWindowTitle()
 	}
-	return ""
+	return "", ""
 }
+
+// Name is the short app name shown on a clip: from the class where possible, else the title.
+func Name(class, title string) string { return Pretty(firstNonEmpty(class, title)) }
 
 // Pretty turns "org.mozilla.firefox" / "kitty" into "Firefox" / "Kitty".
 func Pretty(s string) string {
@@ -38,13 +42,14 @@ func Pretty(s string) string {
 	if i := strings.LastIndex(s, "."); i >= 0 && !strings.Contains(s, " ") {
 		s = s[i+1:]
 	}
-	if s == "" {
+	r := []rune(s)
+	if len(r) == 0 {
 		return ""
 	}
-	if len(s) > 40 {
-		s = s[:40]
+	if len(r) > 40 {
+		r = r[:40]
 	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	return strings.ToUpper(string(r[:1])) + string(r[1:])
 }
 
 func firstNonEmpty(v ...string) string {

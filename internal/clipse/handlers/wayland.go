@@ -24,19 +24,9 @@ import (
 	"github.com/d7omdev/stashd/internal/clipse/utils"
 )
 
+// StoreWLData saves the clip on stdin. The caller has already applied pause, the
+// password-manager hint and the ignore list.
 func StoreWLData() {
-	/* See `man wl-clipboard` for more information */
-	if os.Getenv("CLIPBOARD_STATE") == "sensitive" {
-		return
-	}
-
-	// Check if the clipboard content should be excluded based on source application
-	activeWindow := shell.WLActiveWindowTitle()
-	if isAppExcluded(activeWindow, config.ClipseConfig.ExcludedApps) {
-		utils.LogINFO(fmt.Sprintf("Skipping clipboard content from excluded app: %s", activeWindow))
-		return
-	}
-
 	input, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		utils.LogERROR(fmt.Sprintf("failed to read stdin: %s", err))
@@ -44,9 +34,9 @@ func StoreWLData() {
 	}
 
 	dt := Text
-	if len(input) > 0 && input[0] == 0x89 && string(input[1:4]) == "PNG" {
+	if bytes.HasPrefix(input, []byte("\x89PNG")) {
 		dt = PNG
-	} else if len(input) > 10 && string(input[6:10]) == "JFIF" {
+	} else if bytes.HasPrefix(input, []byte("\xff\xd8\xff")) { // JFIF and Exif alike
 		dt = JPEG
 	}
 
@@ -143,6 +133,9 @@ func StoreWLData() {
 }
 
 func renameImgFile(filePath, fileName, dt string) (string, string, error) {
+	if err := os.Chmod(filePath, 0600); err != nil {
+		return "", "", err
+	}
 	fileInfo, err := os.Stat(filePath)
 	if err != nil {
 		return "", "", err

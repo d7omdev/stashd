@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -124,9 +125,22 @@ func setup() (*store.Store, error) {
 		return nil, err
 	}
 	utils.SetUpLogger(config.ClipseConfig.LogFilePath)
-	c := config.ClipseConfig
-	s.Rules = store.Rules{AllowDuplicates: c.AllowDuplicates, MaxItems: c.MaxHistory, MaxAge: time.Duration(c.DeleteAfter) * time.Second}
+	s.Rules = rules(config.ClipseConfig)
 	return s, nil
+}
+
+func rules(c config.Config) store.Rules {
+	return store.Rules{AllowDuplicates: c.AllowDuplicates, MaxItems: c.MaxHistory, MaxAge: time.Duration(c.DeleteAfter) * time.Second}
+}
+
+// pruneNow applies the limits as they are on disk: Settings can change them while the daemon runs.
+func pruneNow(s *store.Store) error {
+	c, err := config.Read()
+	if err != nil {
+		return err
+	}
+	s.Rules = rules(c)
+	return s.Prune()
 }
 
 func withStore(f func(*store.Store) error) error {
@@ -144,6 +158,9 @@ func runStore() error {
 		return err
 	}
 	defer s.Close()
+	if config.ReadErr != nil {
+		return skipClip(privacy.BadConfig)
+	}
 	st, err := state.Load()
 	if err != nil {
 		// Fail closed: an unreadable state file must not silently resume recording.
@@ -162,12 +179,12 @@ func runStore() error {
 	if prefs.SkipPasswordManagers && in.ClipboardState != "sensitive" {
 		in.MimeTypes = privacy.WaylandMimeTypes()
 	}
-	app := source.App()
-	in.SourceApp = app
+	class, title := source.Window()
+	in.Window = []string{class, title}
 	if reason := privacy.Check(in); reason != privacy.Allowed {
 		return skipClip(reason)
 	}
-	s.SourceApp = func() string { return app }
+	s.SourceApp = func() string { return source.Name(class, title) }
 	handlers.StoreWLData() // clipse: reads stdin, detects text/PNG/JPEG, saves images, calls AddClipboardItem
 	ipc.Notify(ipc.SocketPath())
 	return nil
@@ -246,6 +263,9 @@ func runDaemon() error {
 		return err
 	}
 	defer s.Close()
+	if err := s.PurgeOldDeleted(); err != nil {
+		utils.LogERROR("purge deleted clips: " + err.Error())
+	}
 	srv, err := ipc.Listen(ipc.SocketPath(), func(r ipc.Request) (any, error) {
 		switch r.Op {
 		case "ping":
@@ -283,33 +303,57 @@ func runDaemon() error {
 			return err
 		}
 	case os.Getenv("DISPLAY") != "":
-		// clipse's X11 listener runs in-process and writes through config.Backend.
-		go handlers.RunX11Listener()
-		go func() { // X11 listener has no change hook; poll the newest row instead
-			last := ""
-			for ctx.Err() == nil {
-				if c, _ := s.List(1); len(c) > 0 && c[0].Recorded != last {
-					last = c[0].Recorded
-					srv.Broadcast()
-				}
-				time.Sleep(250 * time.Millisecond)
-			}
-		}()
+		self, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		go handlers.RunX11Listener(privacy.PasswordManagerHint, func(data []byte, sensitive bool) {
+			storeX11(ctx, self, data, sensitive)
+		})
 	default:
 		return errors.New("no WAYLAND_DISPLAY or DISPLAY; is the graphical session running?")
 	}
 
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
+	broken := false
 	for {
+		_, err := config.Read()
+		if err != nil && !broken {
+			notifyBadConfig(err)
+		}
+		broken = err != nil
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-t.C:
-			if err := s.Prune(); err != nil {
+			if err := pruneNow(s); err != nil {
 				utils.LogERROR("prune: " + err.Error())
 			}
 		}
+	}
+}
+
+// notifyBadConfig tells the user why copies stopped being saved.
+func notifyBadConfig(err error) {
+	msg := "Fix config.json to start again. " + err.Error()
+	if err := exec.Command("notify-send", "--app-name=Stashd", "--icon=stashd", "Stashd stopped saving copies", msg).Run(); err != nil {
+		utils.LogERROR("notify-send: " + err.Error())
+	}
+}
+
+// storeX11 passes one copy to `stashd store`, as wl-paste --watch does on Wayland,
+// so pause, the password-manager hint and the ignore list are applied in one place.
+func storeX11(ctx context.Context, self string, data []byte, sensitive bool) {
+	cmd := exec.CommandContext(ctx, self, "store")
+	cmd.Env = append(os.Environ(), "CLIPBOARD_STATE=data")
+	if sensitive {
+		cmd.Env = append(cmd.Env, "CLIPBOARD_STATE=sensitive")
+	}
+	cmd.Stdin = bytes.NewReader(data)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil && ctx.Err() == nil {
+		utils.LogERROR("store: " + err.Error())
 	}
 }
 

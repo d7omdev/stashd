@@ -8,13 +8,16 @@ func TestCheck(t *testing.T) {
 		in   Input
 		want Reason
 	}{
-		{"plain text", Input{ClipboardState: "data", MimeTypes: []string{"text/plain;charset=utf-8", "UTF8_STRING"}, SourceApp: "Kitty"}, Allowed},
+		{"plain text", Input{ClipboardState: "data", MimeTypes: []string{"text/plain;charset=utf-8", "UTF8_STRING"}, Window: []string{"Kitty"}}, Allowed},
 		{"wl-clipboard marks sensitive", Input{ClipboardState: "sensitive"}, Sensitive},
 		{"KeePassXC hint", Input{ClipboardState: "data", MimeTypes: []string{"text/plain", "x-kde-passwordManagerHint"}}, Sensitive},
 		{"hint case-insensitive", Input{MimeTypes: []string{"X-KDE-PasswordManagerHint"}}, Sensitive},
-		{"Bitwarden excluded by app", Input{SourceApp: "Bitwarden", IgnoreApps: []string{"bitwarden", "1password"}}, ExcludedApp},
-		{"1Password substring", Input{SourceApp: "1Password - Vault", IgnoreApps: []string{"1password"}}, ExcludedApp},
-		{"empty ignore entry ignored", Input{SourceApp: "Kitty", IgnoreApps: []string{""}}, Allowed},
+		{"Bitwarden excluded by app", Input{Window: []string{"Bitwarden"}, IgnoreApps: []string{"bitwarden", "1password"}}, ExcludedApp},
+		{"1Password substring", Input{Window: []string{"1Password - Vault"}, IgnoreApps: []string{"1password"}}, ExcludedApp},
+		{"full window class", Input{Window: []string{"org.keepassxc.KeePassXC", "Vault"}, IgnoreApps: []string{"org.keepassxc.KeePassXC"}}, ExcludedApp},
+		{"title when the class differs", Input{Window: []string{"firefox", "Bitwarden Web Vault"}, IgnoreApps: []string{"bitwarden"}}, ExcludedApp},
+		{"unknown window", Input{Window: []string{"", ""}, IgnoreApps: []string{"bitwarden"}}, Allowed},
+		{"empty ignore entry ignored", Input{Window: []string{"Kitty"}, IgnoreApps: []string{""}}, Allowed},
 		{"paused wins", Input{Paused: true, ClipboardState: "data"}, Paused},
 	}
 	for _, c := range cases {

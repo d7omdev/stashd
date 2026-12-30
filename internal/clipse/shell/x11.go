@@ -12,6 +12,11 @@ func RunX11Listener() {
 	runDetachedCmd(cmd)
 }
 
+// X11ActiveWindowClass needs xdotool 3.20210804 or newer; "" otherwise.
+func X11ActiveWindowClass() string {
+	return execOutput("xdotool", "getactivewindow", "getwindowclassname")
+}
+
 // getActiveWindowTitleX11 tries getting the window title using various X11 tools
 func X11ActiveWindowTitle() string {
 	if title := tryXdotool(); title != "" {

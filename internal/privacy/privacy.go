@@ -18,13 +18,14 @@ const (
 	Sensitive   Reason = "sensitive (password manager)"
 	Paused      Reason = "history paused"
 	ExcludedApp Reason = "excluded app"
+	BadConfig   Reason = "config.json can't be read, so the ignore list is unknown"
 )
 
 // Input is everything the filter looks at for one clipboard change.
 type Input struct {
 	ClipboardState string   // $CLIPBOARD_STATE set by wl-paste --watch ("data", "sensitive", "clear", "nil")
 	MimeTypes      []string // offered MIME types
-	SourceApp      string   // focused app class or window title
+	Window         []string // focused window: its unshortened class and its title, where known
 	Paused         bool
 	IgnoreApps     []string // case-insensitive substrings
 	KeepSensitive  bool     // user turned off "skip password-manager copies"
@@ -45,9 +46,10 @@ func Check(in Input) Reason {
 			}
 		}
 	}
-	if app := strings.ToLower(strings.TrimSpace(in.SourceApp)); app != "" {
+	for _, name := range in.Window {
+		name = strings.ToLower(name)
 		for _, ig := range in.IgnoreApps {
-			if ig = strings.ToLower(strings.TrimSpace(ig)); ig != "" && strings.Contains(app, ig) {
+			if ig = strings.ToLower(strings.TrimSpace(ig)); ig != "" && strings.Contains(name, ig) {
 				return ExcludedApp
 			}
 		}

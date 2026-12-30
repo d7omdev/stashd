@@ -143,6 +143,7 @@ This copies your clipse history, pins and images, and your clipse-gui settings (
 - Copies from password managers are skipped. Stashd honours the `x-kde-passwordManagerHint` that KeePassXC, Bitwarden, 1Password and others set.
 - Add apps to the ignore list in Settings. Matching is by window class or title, ignoring case.
 - Pause history with one switch, or `stashd pause` and `stashd resume`.
+- If `config.json` can't be read, for example after a typo, nothing is recorded until you fix it, and a notification tells you.
 - Everything stays on your machine, in a local SQLite database. Nothing is sent anywhere.
 
 ## Command line

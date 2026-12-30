@@ -46,6 +46,50 @@ static void init_x11() {
     XFlush(dpy);
 }
 
+// Asks the clipboard owner for target and waits up to 2 s for its answer.
+// Returns 1 when the data is in our window's property named target.
+static int convertClipboard(Atom target, XEvent *ev) {
+    // Late answers to requests that timed out
+    while (XCheckTypedWindowEvent(dpy, win, SelectionNotify, ev)) {}
+
+    XConvertSelection(dpy, XA_CLIPBOARD, target, target, win, CurrentTime);
+    XFlush(dpy);
+    for (int i = 0; i < 400; i++) {
+        while (XCheckTypedWindowEvent(dpy, win, SelectionNotify, ev)) {
+            if (ev->xselection.target == target)
+                return ev->xselection.property != None;
+        }
+        usleep(5000);
+    }
+    return 0;
+}
+
+// Returns 1 when the clipboard owner lists name among its targets
+int clipboardOffersX11(const char *name) {
+    init_x11();
+    if (!dpy) return 0;
+
+    Atom targets = XInternAtom(dpy, "TARGETS", False);
+    Atom wanted = XInternAtom(dpy, name, False);
+    XEvent ev;
+    if (!convertClipboard(targets, &ev)) return 0;
+
+    Atom type;
+    int format, found = 0;
+    unsigned long len, bytes_left;
+    unsigned char *data = NULL;
+    if (XGetWindowProperty(dpy, win, targets, 0, ~0, False,
+                           AnyPropertyType, &type, &format,
+                           &len, &bytes_left, &data) != Success || !data)
+        return 0;
+    if (format == 32) {
+        for (unsigned long i = 0; i < len; i++)
+            if (((Atom *)data)[i] == wanted) found = 1;
+    }
+    XFree(data);
+    return found;
+}
+
 // Returns the X11 connection file descriptor for select/poll
 int getX11ConnectionFd() {
     init_x11();
@@ -87,6 +131,9 @@ int waitForClipboardChange(int timeout_ms) {
     init_x11();
     if (!dpy) return -1;
 
+    // Xlib may already have read events off the socket, which select can't see
+    if (XPending(dpy) && hasClipboardChangedX11()) return 1;
+
     int fd = ConnectionNumber(dpy);
     fd_set fds;
     struct timeval tv;
@@ -110,17 +157,9 @@ char* getClipboardTextX11() {
     init_x11();
     if (!dpy) return NULL;
 
-    Atom sel = XA_CLIPBOARD;
     Atom target = XA_UTF8_STRING;
-
-    XConvertSelection(dpy, sel, target, target, win, CurrentTime);
-    XFlush(dpy);
-
     XEvent ev;
-    XNextEvent(dpy, &ev);
-
-    if (ev.type != SelectionNotify) return NULL;
-    if (ev.xselection.property == None) return NULL;
+    if (!convertClipboard(target, &ev)) return NULL;
 
     Atom type;
     int format;
@@ -132,6 +171,10 @@ char* getClipboardTextX11() {
                        &len, &bytes_left, &data);
 
     if (!data) return NULL;
+    if (type == XInternAtom(dpy, "INCR", False)) { // sent in chunks, not supported
+        XFree(data);
+        return NULL;
+    }
 
     char *out = strdup((char*)data);
     XFree(data);
@@ -144,8 +187,6 @@ unsigned char* getClipboardImageX11(int *out_len) {
 
     *out_len = 0;
 
-    Atom sel = XA_CLIPBOARD;
-
     // preferred MIME targets (BMP removed)
     Atom PNG  = XInternAtom(dpy, "image/png", False);
     Atom JPEG = XInternAtom(dpy, "image/jpeg", False);
@@ -156,18 +197,8 @@ unsigned char* getClipboardImageX11(int *out_len) {
     for (int i = 0; i < ntargets; i++) {
         Atom target = targets[i];
 
-        // Ask clipboard owner to convert to requested type
-        XConvertSelection(dpy, sel, target, target, win, CurrentTime);
-        XFlush(dpy);
-
-        // Wait for the SelectionNotify event
         XEvent ev;
-        XNextEvent(dpy, &ev);
-
-        if (ev.type != SelectionNotify)
-            continue;
-
-        if (ev.xselection.property == None)
+        if (!convertClipboard(target, &ev))
             continue;
 
         Atom type;
@@ -181,7 +212,7 @@ unsigned char* getClipboardImageX11(int *out_len) {
             continue;
         }
 
-        if (!data || len == 0) {
+        if (!data || len == 0 || type == XInternAtom(dpy, "INCR", False)) {
             if (data) XFree(data);
             continue;
         }
@@ -339,8 +370,6 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/d7omdev/stashd/internal/clipse/config"
-	"github.com/d7omdev/stashd/internal/clipse/shell"
 	"github.com/d7omdev/stashd/internal/clipse/utils"
 )
 
@@ -357,41 +386,29 @@ func X11ClipboardChanged() bool {
 	return C.hasClipboardChangedX11() != 0
 }
 
-// Efficient listener using blocking waits
-func RunX11Listener() {
+// RunX11Listener waits for copies and hands each one to store. hint is a target
+// name; offered tells store whether the clipboard owner listed it.
+func RunX11Listener(hint string, store func(data []byte, offered bool)) {
+	chint := C.CString(hint)
+	defer C.free(unsafe.Pointer(chint))
 	for {
-		// Wait up to 1 second for clipboard change
-		result := int(C.waitForClipboardChange(1000))
-
-		if result > 0 {
-			// Clipboard changed
-			imgContents, err := GetClipboardImage()
+		switch result := int(C.waitForClipboardChange(1000)); {
+		case result < 0:
+			utils.LogERROR("error waiting for clipboard change")
+			time.Sleep(1 * time.Second)
+		case result > 0:
+			offered := C.clipboardOffersX11(chint) != 0
+			img, err := GetClipboardImage()
 			if err != nil {
 				utils.LogERROR(fmt.Sprintf("Error getting clipboard image: %v\n", err))
 			}
-
-			if imgContents != nil {
-				utils.HandleError(SaveImage(imgContents))
+			if len(img) > 0 {
+				store(img, offered)
 			}
-
-			// Check if the clipboard content should be excluded based on source application
-			activeWindow := shell.X11ActiveWindowTitle()
-			if isAppExcluded(activeWindow, config.ClipseConfig.ExcludedApps) {
-				utils.LogINFO(fmt.Sprintf("Skipping clipboard content from excluded app: %s", activeWindow))
-				return
-			}
-
-			textContents := X11GetClipboardText()
-			if textContents != "" {
-				utils.HandleError(SaveText(textContents))
+			if text := X11GetClipboardText(); text != "" {
+				store([]byte(text), offered)
 			}
 		}
-		if result == 0 {
-			continue // Timeout - no change, this is normal
-		}
-
-		utils.LogERROR("error waiting for clipboard change")
-		time.Sleep(1 * time.Second)
 	}
 }
 

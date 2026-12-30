@@ -43,66 +43,78 @@ type ImageDisplay struct {
 // Global config object, accessed and used when any configuration is needed.
 var ClipseConfig = defaultConfig()
 
+// ReadErr is why Init couldn't read the config, or nil. ClipseConfig then lacks the
+// user's ignore list, so nothing may be recorded.
+var ReadErr error
+
 func Init() error {
-	/* Ensure $HOME/.config/clipse/clipboard_history.json OR $XDG_CONFIG_HOME
-	exists and create the path if not.
-	*/
-
-	// returns $HOME/.config || $XDG_CONFIG_HOME
-	userHome, err := os.UserConfigDir()
+	dir, path, err := configPaths()
 	if err != nil {
-		return fmt.Errorf("failed to read home dir.\nerror: %s", err)
+		return err
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		jsonData, err := json.MarshalIndent(defaultConfig(), "", "    ")
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, jsonData, 0600); err != nil {
+			return err
+		}
 	}
 
-	// Construct the path to the config directory
-	clipseDir := filepath.Join(userHome, defaultClipseDir)    // the ~/.config/clipse dir
-	configPath := filepath.Join(clipseDir, defaultConfigFile) // the path to the config.json file
-	if p := os.Getenv("STASHD_CONFIG_FILE"); p != "" {
-		configPath = p
+	ClipseConfig, ReadErr = Read()
+	if ReadErr != nil {
+		utils.LogERROR(fmt.Sprintf("%s (nothing is recorded or cleaned up until it is fixed)", ReadErr))
 	}
 
-	// Does Config dir exist, if no make it.
-	_, err = os.Stat(clipseDir)
-	if os.IsNotExist(err) {
-		utils.HandleError(os.MkdirAll(clipseDir, 0755))
+	if err := initHistoryFile(); err != nil {
+		return err
 	}
-
-	// load the config from file into ClipseConfig struct
-	loadConfig(configPath, clipseDir)
-
-	// The history path is absolute at this point. Create it if it does not exist
-	utils.HandleError(initHistoryFile())
-
-	// Create TempDir for images if it does not exist.
-	_, err = os.Stat(ClipseConfig.TempDirPath)
-	if os.IsNotExist(err) {
-		utils.HandleError(os.MkdirAll(ClipseConfig.TempDirPath, 0755))
+	if err := os.MkdirAll(ClipseConfig.TempDirPath, 0700); err != nil {
+		return err
 	}
-
+	if filepath.Dir(ClipseConfig.TempDirPath) == dir { // a folder the user chose keeps its own mode
+		return os.Chmod(ClipseConfig.TempDirPath, 0700)
+	}
 	return nil
 }
 
-func loadConfig(configPath, configDir string) {
-	_, err := os.Stat(configPath)
-
-	if os.IsNotExist(err) {
-		baseConfig := defaultConfig()
-		jsonData, err := json.MarshalIndent(baseConfig, "", "    ")
-		utils.HandleError(err)
-		utils.HandleError(os.WriteFile(configPath, jsonData, 0644))
+func configPaths() (dir, path string, err error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", "", fmt.Errorf("find config dir: %w", err)
 	}
-
-	confData, err := os.ReadFile(configPath)
-	utils.HandleError(err)
-
-	if err = json.Unmarshal(confData, &ClipseConfig); err != nil {
-		fmt.Println("Failed to read config. Skipping.\nErr: %w", err)
-		utils.LogERROR(fmt.Sprintf("failed to read config. Skipping.\nsrr: %s", err))
+	dir = filepath.Join(base, defaultClipseDir)
+	path = filepath.Join(dir, defaultConfigFile)
+	if p := os.Getenv("STASHD_CONFIG_FILE"); p != "" {
+		path = p
 	}
+	return dir, path, nil
+}
 
-	// Expand HistoryFile, ThemeFile, LogFile and TempDir paths
-	ClipseConfig.HistoryFilePath = utils.ExpandRel(utils.ExpandHome(ClipseConfig.HistoryFilePath), configDir)
-	ClipseConfig.TempDirPath = utils.ExpandRel(utils.ExpandHome(ClipseConfig.TempDirPath), configDir)
-	ClipseConfig.ThemeFilePath = utils.ExpandRel(utils.ExpandHome(ClipseConfig.ThemeFilePath), configDir)
-	ClipseConfig.LogFilePath = utils.ExpandRel(utils.ExpandHome(ClipseConfig.LogFilePath), configDir)
+// Read returns the config on disk without touching ClipseConfig. The result is
+// usable even with an error, but then has no history limits: falling back to the
+// default ones would delete clips from anyone who had raised them.
+func Read() (Config, error) {
+	c := defaultConfig()
+	dir, path, err := configPaths()
+	if err != nil {
+		return c, err
+	}
+	data, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(data, &c)
+	}
+	if err != nil {
+		err = fmt.Errorf("read %s: %w", path, err)
+		c.MaxHistory, c.DeleteAfter = 0, 0
+	}
+	c.HistoryFilePath = utils.ExpandRel(utils.ExpandHome(c.HistoryFilePath), dir)
+	c.TempDirPath = utils.ExpandRel(utils.ExpandHome(c.TempDirPath), dir)
+	c.ThemeFilePath = utils.ExpandRel(utils.ExpandHome(c.ThemeFilePath), dir)
+	c.LogFilePath = utils.ExpandRel(utils.ExpandHome(c.LogFilePath), dir)
+	return c, err
 }

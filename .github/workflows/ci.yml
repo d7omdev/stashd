@@ -19,7 +19,7 @@ jobs:
     container: archlinux:latest
     steps:
       - name: Install build dependencies
-        run: pacman -Syu --noconfirm --needed base-devel git go just wl-clipboard libx11 libxfixes qt6-base qt6-declarative qt6-svg layer-shell-qt
+        run: pacman -Syu --noconfirm --needed base-devel git go just wl-clipboard libx11 libxfixes qt6-base qt6-declarative qt6-svg layer-shell-qt xorg-server-xvfb
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
