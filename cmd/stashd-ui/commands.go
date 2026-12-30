@@ -21,13 +21,13 @@ const commandRole = 0x0100
 
 // command is one JSON message from QML (control model, commandRole).
 type command struct {
-	Op    string `json:"op"`
-	Row   int    `json:"row"`
-	Rows  []int  `json:"rows"`
-	Query string `json:"query"`
-	Kind  string `json:"kind"`
-	Key   string `json:"key"`
-	Value string `json:"value"` // JSON text
+	Op    string   `json:"op"`
+	Row   int      `json:"row"`
+	Keys  []string `json:"keys"` // recorded values, for actions that outlive a model reset
+	Query string   `json:"query"`
+	Kind  string   `json:"kind"`
+	Key   string   `json:"key"`
+	Value string   `json:"value"` // JSON text
 }
 
 func logf(what string, err error) { fmt.Fprintln(os.Stderr, "stashd-ui: "+what+":", err) }
@@ -55,7 +55,7 @@ func (a *app) command(raw string) {
 	case "preview":
 		if hasRow {
 			a.preview = r
-			a.publishPreview(c.Row, "")
+			a.publishPreview("")
 		}
 	case "openUrl", "open":
 		if hasRow {
@@ -80,11 +80,16 @@ func (a *app) command(raw string) {
 		if hasRow {
 			a.afterEdit("delete", a.st.Delete([]string{r.Clip.Recorded}), true)
 		}
-	case "deleteMany":
-		a.deleteRows(c.Rows)
+	case "deleteKeys":
+		a.afterEdit("delete", a.st.Delete(c.Keys), false)
 	case "paste", "pastePlain":
 		if hasRow {
 			a.pasteRow(r, c.Op == "pastePlain")
+		}
+	case "pastePreview", "pastePreviewPlain":
+		// Not by row: Ctrl+C in the preview re-records the clip and shifts the list.
+		if a.preview.Clip.Recorded != "" {
+			a.pasteRow(a.preview, c.Op == "pastePreviewPlain")
 		}
 	case "shown":
 		a.notifyShown()
@@ -124,23 +129,10 @@ func (a *app) openClip(r view.Row) {
 func (a *app) formatPreview() {
 	if out, changed := preview.Format(a.preview.Clip.Value); changed {
 		a.preview.Clip.Value = out
-		a.publishPreview(-1, "Text formatted")
+		a.publishPreview("Text formatted")
 		return
 	}
-	a.publishPreview(-1, "No formatting applied")
-}
-
-func (a *app) deleteRows(rows []int) {
-	var recorded []string
-	for _, i := range rows {
-		if r, ok := a.rowAt(i); ok {
-			recorded = append(recorded, r.Clip.Recorded)
-		}
-	}
-	if len(recorded) == 0 {
-		return
-	}
-	a.afterEdit("delete", a.st.Delete(recorded), false)
+	a.publishPreview("No formatting applied")
 }
 
 func (a *app) pasteRow(r view.Row, plain bool) {

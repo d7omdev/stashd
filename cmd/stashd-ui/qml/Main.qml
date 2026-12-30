@@ -14,9 +14,11 @@ Window {
     property bool settingsOpen: appOpenSettings
     property bool previewOpen: false
     property bool reportFrame: false
-    property int confirmRow: -1   // row waiting for "delete this pinned clip?"
-    readonly property bool confirming: confirmRow >= 0 || marksConfirm
-    property bool marksConfirm: false
+    // Clips waiting for the delete dialog's answer, by their "recorded" key: a new
+    // copy can arrive meanwhile and shift every row.
+    property var confirmKeys: []
+    property bool confirmMany: false
+    readonly property bool confirming: confirmKeys.length > 0
     readonly property string rowKind: list.currentItem ? list.currentItem.kind : ""
     readonly property bool opensOnSpace: appOpenOnSpace && (rowKind === "url" || rowKind === "path")
     readonly property TextInput search: header.search
@@ -34,20 +36,21 @@ Window {
         if (dir > 0) list.incrementCurrentIndex(); else list.decrementCurrentIndex()
         marks.range(marks.anchor, list.currentIndex)
     }
+    function keepSelection() {
+        if (list.count > 0 && (list.currentIndex < 0 || list.currentIndex >= list.count)) list.currentIndex = 0
+    }
+    function keyAt(row) { return clips.data(clips.index(row, 0), 0x010A) }   // roleRecorded in model.go
     function askDelete() {
-        if (marks.count > 0) { marksConfirm = true; return }
-        if (list.currentItem && list.currentItem.pinned && appProtectPinned) confirmRow = list.currentIndex
+        if (marks.count > 0) { confirmMany = true; confirmKeys = marks.rows().map(keyAt); return }
+        if (list.currentItem && list.currentItem.pinned && appProtectPinned) { confirmMany = false; confirmKeys = [keyAt(list.currentIndex)] }
         else act("delete", {})
     }
     function answerDelete(yes) {
-        if (marksConfirm) {
-            marksConfirm = false
-            if (yes) { theme.send({ op: "deleteMany", rows: marks.rows() }); marks.clear() }
-            return
-        }
-        var r = confirmRow
-        confirmRow = -1
-        if (yes && r >= 0) theme.send({ op: "delete", row: r })
+        var keys = confirmKeys
+        confirmKeys = []
+        if (!yes) return
+        theme.send({ op: "deleteKeys", keys: keys })
+        marks.clear()
     }
 
     Rectangle {   // demo backdrop for screenshots on machines without a compositor
@@ -168,8 +171,8 @@ Window {
             z: 20; anchors.fill: parent
             th: theme
             visible: win.confirming
-            many: win.marksConfirm
-            count: marks.count
+            many: win.confirmMany
+            count: win.confirmKeys.length
             onAnswered: (yes) => win.answerDelete(yes)
         }
     }
@@ -205,7 +208,8 @@ Window {
             else if (e.key === Qt.Key_Tab) theme.send({ op: "kind", kind: appKind === "pinned" ? "all" : "pinned" })
             else if (e.key === Qt.Key_F && ctrl) { search.forceActiveFocus(); search.selectAll() }
             else if (e.key === Qt.Key_P && ctrl) act("pin", {})
-            else if (e.key === Qt.Key_Delete) win.askDelete()
+            // In the search text Del edits, unless there is nothing after the cursor to delete
+            else if (e.key === Qt.Key_Delete && !(search.activeFocus && (search.selectedText || search.cursorPosition < search.text.length))) win.askDelete()
             else if (e.key === Qt.Key_Escape) {
                 if (marks.count > 0) marks.clear()
                 else if (search.text && appClearSearchOnEsc) search.text = ""
@@ -233,6 +237,6 @@ Window {
 
     Connections {
         target: clips
-        function onModelReset() { marks.clear(); if (list.currentIndex < 0 || list.currentIndex >= list.count) list.currentIndex = 0 }
+        function onModelReset() { marks.clear(); Qt.callLater(win.keepSelection) }   // later: the list may not have the new count yet
     }
 }

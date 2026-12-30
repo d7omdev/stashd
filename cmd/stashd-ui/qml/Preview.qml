@@ -51,7 +51,7 @@ Item {
         } else if (e.key === Qt.Key_Space && !findInput.activeFocus) {
             pv.close(); e.accepted = true
         } else if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && !findInput.activeFocus) {
-            t.send({ op: e.modifiers & Qt.ShiftModifier ? "pastePlain" : "paste", row: d.row }); e.accepted = true
+            t.send({ op: e.modifiers & Qt.ShiftModifier ? "pastePreviewPlain" : "pastePreview" }); e.accepted = true
         } else if (ctrl && e.key === Qt.Key_F && !isImage) {
             findBar.visible = true; findInput.forceActiveFocus(); findInput.selectAll(); e.accepted = true
         } else if (ctrl && e.key === Qt.Key_B && !isImage) {
@@ -97,7 +97,7 @@ Item {
                 Text { text: "Paste"; color: t.fg; anchors.verticalCenter: parent.verticalCenter; font { family: t.sans; pixelSize: 12; weight: Font.Medium } }
                 Kbd { label: "↵"; small: true; anchors.verticalCenter: parent.verticalCenter }
             }
-            MouseArea { id: pasteMa; anchors.fill: parent; hoverEnabled: true; onClicked: t.send({ op: "paste", row: d.row }) }
+            MouseArea { id: pasteMa; anchors.fill: parent; hoverEnabled: true; onClicked: t.send({ op: "pastePreview" }) }
         }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: t.line }
     }

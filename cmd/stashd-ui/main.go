@@ -36,7 +36,6 @@ type app struct {
 	popupFull  bool
 	prefs      settings.Settings
 	preview    view.Row // clip shown in the preview page
-	previewRow int
 	openSerial int
 
 	mu      sync.Mutex
