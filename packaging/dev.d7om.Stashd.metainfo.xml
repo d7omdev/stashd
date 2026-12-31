@@ -29,6 +29,11 @@
   </replaces>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-12-31">
+      <description>
+        <p>A Palette theme that uses your desktop's Qt colours, your own colours in settings.json, and a fix for the System theme with qt6ct.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-30">
       <description>
         <p>Undo deletes with Ctrl+Z, images named after the window they came from, and important fixes for lost clips and for privacy on X11.</p>

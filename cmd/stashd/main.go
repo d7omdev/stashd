@@ -32,7 +32,7 @@ import (
 	"github.com/d7omdev/stashd/internal/tray"
 )
 
-var version = "0.2.0-dev"
+var version = "0.3.0-dev"
 
 const usage = `stashd - clipboard history service
 

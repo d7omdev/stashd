@@ -11,7 +11,7 @@ import (
 )
 
 // version is set with -ldflags at release time.
-var version = "0.2.0-dev"
+var version = "0.3.0-dev"
 
 // publishSettings sends everything the Settings page shows to QML as one JSON string.
 func (a *app) publishSettings() {
