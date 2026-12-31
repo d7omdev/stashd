@@ -2,7 +2,16 @@ import QtQuick
 import "Icons.js" as Ic
 
 QtObject {
-    readonly property bool dark: appTheme === "system" ? Qt.styleHints.colorScheme !== Qt.ColorScheme.Light : appTheme !== "light"
+    readonly property SystemPalette pal: SystemPalette {}
+
+    // Some platform themes (qt6ct) never say light or dark. Then the palette tells,
+    // unless it is Qt's built-in #efefef one: nobody chose that, so stay dark.
+    readonly property bool systemDark: {
+        var scheme = Qt.styleHints.colorScheme
+        if (scheme !== Qt.ColorScheme.Unknown) return scheme !== Qt.ColorScheme.Light
+        return Qt.colorEqual(pal.window, "#efefef") || isDark(pal.window)
+    }
+    readonly property bool dark: appTheme === "system" ? systemDark : appTheme !== "light"
     readonly property color acc: appAccent
     property color s1: dark ? "#1a1a20" : "#ffffff"
     property color s2: dark ? "#23232b" : "#eeeef2"
@@ -20,6 +29,11 @@ QtObject {
     readonly property string arabic: "Noto Sans Arabic"
     readonly property string mono: "JetBrains Mono"
 
+    function luminance(c) {   // WCAG relative luminance
+        var lin = v => v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)
+        return .2126 * lin(c.r) + .7152 * lin(c.g) + .0722 * lin(c.b)
+    }
+    function isDark(c) { return luminance(c) < .18 }
     function kindColor(k) {
         if (k === "url") return dark ? "#7cb7ff" : "#2563eb"
         if (k === "code") return dark ? "#6ee7b7" : "#059669"
