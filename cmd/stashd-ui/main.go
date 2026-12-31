@@ -50,7 +50,7 @@ func main() {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "stashd-ui: settings:", err, "(using defaults)")
 	}
-	theme := flag.String("theme", envOr("STASHD_THEME", prefs.Theme), "system | dark | light")
+	theme := flag.String("theme", envOr("STASHD_THEME", prefs.Theme), "system | dark | light | palette")
 	accent := flag.String("accent", envOr("STASHD_ACCENT", prefs.AccentColor), "accent colour")
 	demo := flag.Bool("demo-backdrop", os.Getenv("STASHD_DEMO_BACKDROP") != "", "paint a backdrop (for screenshots without a compositor)")
 	shot := flag.String("screenshot", "", "save a PNG after it renders, then exit")

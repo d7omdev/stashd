@@ -44,7 +44,7 @@ type Settings struct {
 	ProtectPinnedItems bool `json:"protect_pinned_items"` // ask before deleting a pinned clip
 
 	// Appearance
-	Theme       string `json:"theme"`        // "system" | "dark" | "light"
+	Theme       string `json:"theme"`        // "system" | "dark" | "light" | "palette" (the desktop's Qt colours)
 	AccentColor string `json:"accent_color"` // one accent, used for selection and switches
 	CompactMode bool   `json:"compact_mode"`
 	// The main window drops its own shadow, margin and rounded corners, so the
@@ -96,7 +96,7 @@ var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 func (s *Settings) Normalize() {
 	d := Defaults()
 	switch s.Theme {
-	case "system", "dark", "light":
+	case "system", "dark", "light", "palette":
 	default:
 		s.Theme = d.Theme
 	}

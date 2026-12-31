@@ -87,7 +87,7 @@ Window {
             }
         }
         Rectangle {
-            anchors.fill: parent; radius: theme.corner; color: "transparent"
+            anchors.fill: parent; radius: theme.corner; color: theme.ownPage ? theme.page : "transparent"
             border.color: theme.ring; border.width: theme.edge
         }
 

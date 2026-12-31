@@ -24,6 +24,7 @@ Window {
 
     Theme { id: theme; s2: dark ? "#2c2c35" : "#eeeef2" }
     readonly property color glass: theme.dark ? Qt.rgba(28/255, 28/255, 34/255, appDemoBackdrop ? .96 : .95) : Qt.rgba(1, 1, 1, .97)
+    readonly property color card: theme.ownPage ? Qt.alpha(theme.page, glass.a) : glass
 
     function handleKey(e) {
         var ctl = e.modifiers & (Qt.ControlModifier | Qt.MetaModifier)
@@ -93,17 +94,17 @@ Window {
                 color: Qt.rgba(0, 0, 0, theme.dark ? .05 : .02)
             }
         }
-        Rectangle { anchors.fill: parent; radius: 16; color: glass }
+        Rectangle { anchors.fill: parent; radius: 16; color: card }
         // notch, rotated square sharing the card colour
         Rectangle {
             visible: popNotchX >= 0
             width: 12; height: 12; radius: 3; rotation: 45
-            color: glass
+            color: card
             x: popNotchX - 6
             y: popBelow ? -6 : parent.height - 6
             border.color: theme.dark ? Qt.rgba(1,1,1,.09) : Qt.rgba(0,0,0,.08); border.width: 1
             Rectangle {   // hide the inner half of the border
-                color: glass
+                color: card
                 width: 12; height: 12; rotation: 0
                 x: popBelow ? 2 : -2; y: popBelow ? 2 : -2
             }
@@ -121,7 +122,7 @@ Window {
             TextInput {
                 id: filter
                 anchors { left: sic.right; leftMargin: 8; right: pinChip.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                color: theme.fg; selectionColor: theme.acc; font { family: theme.sans; pixelSize: 13 }
+                color: theme.fg; selectionColor: theme.acc; selectedTextColor: theme.accInk; font { family: theme.sans; pixelSize: 13 }
                 clip: true
                 onTextChanged: theme.send({ op: "filter", query: text })
                 Keys.onPressed: (e) => pw.handleKey(e)
@@ -166,7 +167,7 @@ Window {
                     id: tile
                     x: 8; width: 26; height: 26; radius: 8; anchors.verticalCenter: parent.verticalCenter
                     th: theme; kind: model.kind; value: model.value; iconPx: 14
-                    color: theme.s2; visible: kind !== "image"
+                    color: theme.tinted ? theme.alt : theme.s2; visible: kind !== "image"
                 }
                 Image {
                     visible: kind === "image"

@@ -26,7 +26,7 @@
 - **Everything you copy.** Text, links, code, colours, paths and images, each with its own icon. Pinned clips are kept forever.
 - **Private by default.** Password-manager copies are never saved, you can ignore whole apps, and one switch pauses history.
 - **Made for keyboards.** Search with highlighting, a pinned-only filter, bulk select and delete, `Space` to open a copied link, file or folder, and a full preview with find, JSON formatting and image zoom.
-- **Looks native.** Graphite surfaces with depth, dark, light or system theme, a compact mode, and one accent colour you choose.
+- **Looks native.** Graphite surfaces with depth, dark, light or system theme, or your desktop's own Qt colours, a compact mode, and one accent colour you choose.
 - **Right-to-left text** such as Arabic reads right-to-left in a proper font. Code and paths use a monospace font.
 - **Tray icon** with your latest clips for quick paste.
 
@@ -169,6 +169,14 @@ This copies your clipse history, pins and images, and your clipse-gui settings (
 | Settings | `~/.config/stashd/settings.json` |
 | History limits and ignored apps | `~/.config/stashd/config.json` (`maxHistory`, `deleteAfter`, `excludedApps`, `allowDuplicates`) |
 | History | `~/.local/share/stashd/stashd.db`, with images in `~/.config/stashd/tmp_files` |
+
+### Colours
+
+`theme` can be `system`, `dark`, `light` or `palette`. `palette` uses your desktop's Qt colours, from qt6ct or a KDE colour scheme for example, with its highlight colour as the accent.
+
+```sh
+stashd set theme '"palette"'
+```
 
 ## Build from source
 

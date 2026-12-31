@@ -19,7 +19,7 @@ Column {
                     GradientStop { position: 0; color: Qt.lighter(th.acc, 1.12) }
                     GradientStop { position: 1; color: Qt.darker(th.acc, 1.45) }
                 }
-                Image { anchors.centerIn: parent; width: 16; height: 16; sourceSize: Qt.size(64, 64); source: th.svg("mark", "#ffffff") }
+                Image { anchors.centerIn: parent; width: 16; height: 16; sourceSize: Qt.size(64, 64); source: th.svg("mark", th.accInk) }
             }
             Text { text: "Stashd"; color: th.fg; font { family: th.sans; pixelSize: 13; weight: Font.DemiBold } anchors.verticalCenter: parent.verticalCenter }
             Rectangle {
@@ -41,7 +41,7 @@ Column {
         TextInput {
             id: search
             anchors { left: sic.right; leftMargin: 10; right: slash.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-            color: th.fg; selectionColor: th.acc; font { family: th.sans; pixelSize: 14 }
+            color: th.fg; selectionColor: th.acc; selectedTextColor: th.accInk; font { family: th.sans; pixelSize: 14 }
             clip: true
             onTextChanged: th.send({ op: "filter", query: text })
             Keys.forwardTo: [hd.keyTarget]

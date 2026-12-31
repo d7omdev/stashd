@@ -85,7 +85,7 @@ Item {
         visible: row.marked
         anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
         width: 18; height: 18; radius: 9; color: th.acc
-        Image { anchors.centerIn: parent; width: 11; height: 11; sourceSize: Qt.size(22, 22); source: th.svg("check", th.dark ? "#121216" : "#ffffff") }
+        Image { anchors.centerIn: parent; width: 11; height: 11; sourceSize: Qt.size(22, 22); source: th.svg("check", th.ownAccent ? th.accInk : th.dark ? "#121216" : "#ffffff") }
     }
     MouseArea {
         id: ma; anchors.fill: parent; hoverEnabled: true

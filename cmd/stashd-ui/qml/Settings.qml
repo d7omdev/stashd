@@ -89,16 +89,16 @@ Item {
                 Row2 { label: "Theme"
                     Rectangle {
                       width: themeRow.width + 4; height: 30; radius: 10
-                      color: t.dark ? "#121216" : "#e6e6eb"
+                      color: t.tinted ? t.well : t.dark ? "#121216" : "#e6e6eb"
                       border.color: t.line; border.width: 1
                       Row {
                         id: themeRow; x: 2; y: 2
                         spacing: 2
                         Repeater {
-                            model: [["system", "System"], ["dark", "Dark"], ["light", "Light"]]
+                            model: [["system", "System"], ["dark", "Dark"], ["light", "Light"], ["palette", "Palette"]]
                             Rectangle {
                                 width: 58; height: 26; radius: 8
-                                color: s.theme === modelData[0] ? (t.dark ? "#2c2c35" : "#ffffff") : "transparent"
+                                color: s.theme === modelData[0] ? (t.tinted ? t.lift : t.dark ? "#2c2c35" : "#ffffff") : "transparent"
                                 border.color: s.theme === modelData[0] ? (t.dark ? Qt.rgba(1,1,1,.08) : Qt.rgba(0,0,0,.08)) : "transparent"
                                 Text { anchors.centerIn: parent; text: modelData[1]; color: s.theme === modelData[0] ? t.fg : t.mut; font { family: t.sans; pixelSize: 12; weight: Font.Medium } }
                                 MouseArea { anchors.fill: parent; onClicked: set("theme", modelData[0]) }
@@ -109,7 +109,8 @@ Item {
                 }
                 Column {
                     width: parent.width; spacing: 8
-                    Text { text: "Accent colour, used for the selection and switches"; color: t.fg; font { family: t.sans; pixelSize: 12 } }
+                    enabled: !t.ownAccent; opacity: enabled ? 1 : 0.45
+                    Text { text: t.palette ? "Accent colour comes from your desktop's palette" : "Accent colour, used for the selection and switches"; color: t.fg; font { family: t.sans; pixelSize: 12 } }
                     Row {
                         spacing: 8
                         Repeater {

@@ -8,7 +8,7 @@ Rectangle {
     readonly property int current: Math.max(0, kinds.findIndex(k => k[1] === (appKind || "all")))
     readonly property real cell: (width - 6) / kinds.length
     height: 32; radius: 11
-    color: th.dark ? th.s1 : "#e9e9ee"; border.color: th.line; border.width: 1
+    color: th.dark ? th.s1 : th.tinted ? th.well : "#e9e9ee"; border.color: th.line; border.width: 1
     Rectangle {
         y: 3; height: parent.height - 6; radius: 8
         width: seg.cell

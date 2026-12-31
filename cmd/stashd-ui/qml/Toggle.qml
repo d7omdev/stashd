@@ -8,7 +8,7 @@ Item {
     width: 34; height: 20
     Rectangle {
         anchors.fill: parent; radius: 10
-        color: sw.checked ? th.acc : (th.dark ? "#2e2e38" : "#d9d9e0")
+        color: sw.checked ? th.acc : th.tinted ? th.mix(th.s1, th.fg, .2) : (th.dark ? "#2e2e38" : "#d9d9e0")
         Behavior on color { ColorAnimation { duration: 140 } }
         border.color: th.dark ? Qt.rgba(1,1,1,.06) : Qt.rgba(0,0,0,.06); border.width: 1
     }

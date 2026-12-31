@@ -50,6 +50,13 @@ func TestNormalizeRejectsBadValues(t *testing.T) {
 	}
 }
 
+func TestThemePalette(t *testing.T) {
+	s := Defaults()
+	if err := s.Set("theme", json.RawMessage(`"palette"`)); err != nil || s.Theme != "palette" {
+		t.Fatal(err, s.Theme)
+	}
+}
+
 func TestSet(t *testing.T) {
 	s := Defaults()
 	if err := s.Set("accent_color", json.RawMessage(`"#4ade80"`)); err != nil || s.AccentColor != "#4ade80" {

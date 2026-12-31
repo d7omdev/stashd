@@ -7,7 +7,7 @@ Rectangle {
     property bool lit: false
     property bool small: false
     Theme { id: th }
-    readonly property color ink: lit ? "#ffffff" : th.mut
+    readonly property color ink: lit ? th.accInk : th.mut
     implicitWidth: Math.max(small ? 20 : 22, t.implicitWidth + 10)
     implicitHeight: small ? 20 : 22
     width: implicitWidth; height: implicitHeight
