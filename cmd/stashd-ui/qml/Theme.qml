@@ -3,10 +3,11 @@ import "Icons.js" as Ic
 
 QtObject {
     readonly property SystemPalette pal: SystemPalette {}
+    readonly property var own: JSON.parse(appColorsJson)   // "colors" in settings.json; empty strings when unset
     readonly property bool palette: appTheme === "palette"
-    readonly property bool ownPage: palette
-    readonly property bool tinted: ownPage
-    readonly property bool ownAccent: palette
+    readonly property bool ownPage: palette || !!own.background
+    readonly property bool tinted: ownPage || !!own.surface
+    readonly property bool ownAccent: palette || !!own.accent
 
     // Some platform themes (qt6ct) never say light or dark. Then the palette tells,
     // unless it is Qt's built-in #efefef one: nobody chose that, so stay dark.
@@ -17,7 +18,7 @@ QtObject {
     }
     readonly property bool dark: ownPage ? isDark(page0)
                                : appTheme === "system" ? systemDark : appTheme !== "light"
-    readonly property color page0: pal.window
+    readonly property color page0: own.background || pal.window
 
     // Stashd's own colours. flake.nix replaces these by exact text.
     readonly property QtObject stock: QtObject {
@@ -28,11 +29,11 @@ QtObject {
         readonly property color fg: dark ? "#ececf2" : "#17171c"
         readonly property color mut: dark ? "#8b8b98" : "#55555f"
     }
-    readonly property color page: palette ? pal.window : stock.page
-    readonly property color s1: palette ? pal.base : stock.s1
-    readonly property color fg: palette ? pal.text : stock.fg
-    readonly property color mut: palette ? readable(mix(page, pal.placeholderText, pal.placeholderText.a)) : stock.mut
-    readonly property color acc: palette ? readable(pal.highlight) : appAccent
+    readonly property color page: own.background || (palette ? pal.window : stock.page)
+    readonly property color s1: own.surface || (palette ? pal.base : stock.s1)
+    readonly property color fg: own.text || (palette ? pal.text : stock.fg)
+    readonly property color mut: own.muted || (palette ? readable(mix(page, pal.placeholderText, pal.placeholderText.a)) : stock.mut)
+    readonly property color acc: own.accent || (palette ? readable(pal.highlight) : appAccent)
     readonly property color accInk: ownAccent && luminance(acc) > .3 ? "#121216" : "#ffffff"
     readonly property color alt: mix(s1, fg, .08)
     property color s2: tinted ? alt : stock.s2

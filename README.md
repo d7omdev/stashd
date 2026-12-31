@@ -174,8 +174,11 @@ This copies your clipse history, pins and images, and your clipse-gui settings (
 
 `theme` can be `system`, `dark`, `light` or `palette`. `palette` uses your desktop's Qt colours, from qt6ct or a KDE colour scheme for example, with its highlight colour as the accent.
 
+To pick colours yourself, set any of these. They apply on top of whichever theme is on, and an empty value goes back to the theme's own colour. If you change the background to a much lighter or darker one, set `surface` and `text` to match:
+
 ```sh
 stashd set theme '"palette"'
+stashd set colors '{"background": "#002b36", "surface": "#073642", "text": "#eee8d5", "muted": "#93a1a1", "accent": "#268bd2"}'
 ```
 
 ## Build from source

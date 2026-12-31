@@ -110,7 +110,7 @@ Item {
                 Column {
                     width: parent.width; spacing: 8
                     enabled: !t.ownAccent; opacity: enabled ? 1 : 0.45
-                    Text { text: t.palette ? "Accent colour comes from your desktop's palette" : "Accent colour, used for the selection and switches"; color: t.fg; font { family: t.sans; pixelSize: 12 } }
+                    Text { text: t.own.accent ? "Accent colour is set in settings.json" : t.palette ? "Accent colour comes from your desktop's palette" : "Accent colour, used for the selection and switches"; color: t.fg; font { family: t.sans; pixelSize: 12 } }
                     Row {
                         spacing: 8
                         Repeater {

@@ -50,10 +50,31 @@ func TestNormalizeRejectsBadValues(t *testing.T) {
 	}
 }
 
-func TestThemePalette(t *testing.T) {
+func TestThemePaletteAndColors(t *testing.T) {
 	s := Defaults()
 	if err := s.Set("theme", json.RawMessage(`"palette"`)); err != nil || s.Theme != "palette" {
 		t.Fatal(err, s.Theme)
+	}
+	if err := s.Set("colors", json.RawMessage(`{"background":"#002B36","text":"red"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if want := (Colors{Background: "#002b36"}); s.Colors != want {
+		t.Fatalf("got %+v, want %+v", s.Colors, want)
+	}
+	// Setting one colour keeps the others; an empty one goes back to the theme's.
+	if err := s.Set("colors", json.RawMessage(`{"accent":"#268bd2"}`)); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "settings.json")
+	if err := SaveTo(p, s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadFrom(p)
+	if want := (Colors{Background: "#002b36", Accent: "#268bd2"}); err != nil || got.Colors != want {
+		t.Fatalf("%v got %+v, want %+v", err, got.Colors, want)
+	}
+	if err := s.Set("colors", json.RawMessage(`{"background":""}`)); err != nil || s.Colors.Background != "" {
+		t.Fatal(err, s.Colors)
 	}
 }
 

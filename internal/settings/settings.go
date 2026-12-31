@@ -46,6 +46,7 @@ type Settings struct {
 	// Appearance
 	Theme       string `json:"theme"`        // "system" | "dark" | "light" | "palette" (the desktop's Qt colours)
 	AccentColor string `json:"accent_color"` // one accent, used for selection and switches
+	Colors      Colors `json:"colors"`
 	CompactMode bool   `json:"compact_mode"`
 	// The main window drops its own shadow, margin and rounded corners, so the
 	// compositor's border sits right against it.
@@ -61,6 +62,15 @@ type Settings struct {
 	PasteSimulationCmdWayland string `json:"paste_simulation_cmd_wayland"`
 	PasteSimulationCmdX11     string `json:"paste_simulation_cmd_x11"`
 	PasteSimulationDelayMs    int    `json:"paste_simulation_delay_ms"`
+}
+
+// Colors replace the theme's own colours, whichever theme is on. Empty keeps the theme's.
+type Colors struct {
+	Background string `json:"background"`
+	Surface    string `json:"surface"`
+	Text       string `json:"text"`
+	Muted      string `json:"muted"`
+	Accent     string `json:"accent"`
 }
 
 // Accents offered by the picker. The first is the default.
@@ -104,6 +114,12 @@ func (s *Settings) Normalize() {
 		s.AccentColor = d.AccentColor
 	}
 	s.AccentColor = strings.ToLower(s.AccentColor)
+	for _, c := range []*string{&s.Colors.Background, &s.Colors.Surface, &s.Colors.Text, &s.Colors.Muted, &s.Colors.Accent} {
+		if !hexColor.MatchString(*c) {
+			*c = ""
+		}
+		*c = strings.ToLower(*c)
+	}
 	if s.TrayItemsCount < 0 || s.TrayItemsCount > 50 {
 		s.TrayItemsCount = d.TrayItemsCount
 	}

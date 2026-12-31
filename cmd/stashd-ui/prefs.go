@@ -103,6 +103,8 @@ func setAutostart(on bool) error {
 func (a *app) setUIPrefs(p settings.Settings) {
 	a.setProp("appHoverSelect", p.HoverToSelect)
 	a.setProp("appCompact", p.CompactMode)
+	colors, _ := json.Marshal(p.Colors)
+	a.setProp("appColorsJson", string(colors))
 	a.setProp("appCompositorDecorations", p.CompositorDecorations)
 	a.setProp("appProtectPinned", p.ProtectPinnedItems)
 	a.setProp("appOpenLinks", p.OpenLinksWithBrowser)
